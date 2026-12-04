@@ -65,6 +65,9 @@ func main() {
 		log.Printf("Warning: Database ping failed (%v). Ensure PostgreSQL is running.", err)
 	} else {
 		log.Println("Database connection pool established successfully.")
+		if err := checkSchema(ctx, dbPool); err != nil {
+			log.Printf("ERROR: the database schema is out of date (%v). Apply the migrations in db/migrations.", err)
+		}
 	}
 
 	// 3. Dependency Injection
@@ -121,6 +124,11 @@ func main() {
 		if err := dbPool.Ping(pingCtx); err != nil {
 			log.Printf("health check: database ping failed: %v", err)
 			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "unhealthy", "database": "unreachable"})
+			return
+		}
+		if err := checkSchema(pingCtx, dbPool); err != nil {
+			log.Printf("health check: database schema is out of date: %v", err)
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "unhealthy", "database": "schema out of date: apply db/migrations"})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"status": "healthy", "database": "ok"})
@@ -287,4 +295,11 @@ func loadEnvFile(path string) {
 			}
 		}
 	}
+}
+
+// checkSchema verifies that columns added by the latest migration exist, so a
+// database that missed a migration is reported clearly instead of every query failing.
+func checkSchema(ctx context.Context, pool *pgxpool.Pool) error {
+	_, err := pool.Exec(ctx, "SELECT provider, google_sub FROM users LIMIT 0")
+	return err
 }
