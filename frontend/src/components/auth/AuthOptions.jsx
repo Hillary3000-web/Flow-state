@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { LuChevronDown, LuMail } from 'react-icons/lu';
 import { googleEnabled } from '../../lib/google';
+import { authOptionButton, authOptionInteractive } from './buttonStyles';
 import GoogleButton from './GoogleButton';
 
 /**
@@ -30,7 +31,7 @@ export default function AuthOptions({ mode = 'signin', onError, children }) {
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           aria-controls={panelId}
-          className="group flex h-10 w-full items-center justify-center gap-2.5 rounded-full border border-line-strong bg-surface px-4 text-sm text-fg transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
+          className={`group ${authOptionButton} ${authOptionInteractive}`}
         >
           <LuMail size={17} className="text-muted" aria-hidden="true" />
           {verb} with email
