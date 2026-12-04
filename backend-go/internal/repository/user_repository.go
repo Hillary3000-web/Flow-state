@@ -30,15 +30,21 @@ func (r *userRepository) Create(ctx context.Context, u *domain.User) error {
 	if tz == "" {
 		tz = "UTC"
 	}
+	provider := u.Provider
+	if provider == "" {
+		provider = domain.ProviderEmail
+	}
 
 	created, err := r.q.CreateUser(ctx, db.CreateUserParams{
 		Email:        u.Email,
 		Username:     u.Username,
-		PasswordHash: u.PasswordHash,
+		PasswordHash: optionalString(u.PasswordHash),
 		FullName:     u.FullName,
 		Timezone:     tz,
 		Theme:        theme,
 		Preferences:  pref,
+		Provider:     string(provider),
+		GoogleSub:    optionalString(u.GoogleSub),
 	})
 	if err != nil {
 		return mapDBError(err)
@@ -62,6 +68,33 @@ func (r *userRepository) GetByEmail(ctx context.Context, email string) (*domain.
 		return nil, mapDBError(err)
 	}
 	return mapDBUserToDomain(&u), nil
+}
+
+func (r *userRepository) GetByGoogleSub(ctx context.Context, sub string) (*domain.User, error) {
+	if sub == "" {
+		return nil, domain.ErrNotFound
+	}
+	u, err := r.q.GetUserByGoogleSub(ctx, &sub)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	return mapDBUserToDomain(&u), nil
+}
+
+func (r *userRepository) LinkGoogle(ctx context.Context, id uuid.UUID, sub string) (*domain.User, error) {
+	u, err := r.q.LinkGoogleAccount(ctx, db.LinkGoogleAccountParams{ID: id, GoogleSub: &sub})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	return mapDBUserToDomain(&u), nil
+}
+
+// optionalString stores "" as NULL.
+func optionalString(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func (r *userRepository) GetByUsername(ctx context.Context, username string) (*domain.User, error) {
@@ -108,7 +141,7 @@ func (r *userRepository) UpdateProfile(ctx context.Context, u *domain.User) erro
 func (r *userRepository) UpdatePassword(ctx context.Context, id uuid.UUID, passwordHash string) error {
 	err := r.q.UpdateUserPassword(ctx, db.UpdateUserPasswordParams{
 		ID:           id,
-		PasswordHash: passwordHash,
+		PasswordHash: optionalString(passwordHash),
 	})
 	return mapDBError(err)
 }

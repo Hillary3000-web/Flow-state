@@ -19,20 +19,24 @@ INSERT INTO users (
     full_name,
     timezone,
     theme,
-    preferences
+    preferences,
+    provider,
+    google_sub
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7
-) RETURNING id, email, username, password_hash, full_name, avatar, timezone, theme, preferences, created_at, updated_at
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
+) RETURNING id, email, username, password_hash, full_name, avatar, timezone, theme, preferences, created_at, updated_at, provider, google_sub
 `
 
 type CreateUserParams struct {
-	Email        string `json:"email"`
-	Username     string `json:"username"`
-	PasswordHash string `json:"password_hash"`
-	FullName     string `json:"full_name"`
-	Timezone     string `json:"timezone"`
-	Theme        string `json:"theme"`
-	Preferences  []byte `json:"preferences"`
+	Email        string  `json:"email"`
+	Username     string  `json:"username"`
+	PasswordHash *string `json:"password_hash"`
+	FullName     string  `json:"full_name"`
+	Timezone     string  `json:"timezone"`
+	Theme        string  `json:"theme"`
+	Preferences  []byte  `json:"preferences"`
+	Provider     string  `json:"provider"`
+	GoogleSub    *string `json:"google_sub"`
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
@@ -44,6 +48,8 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		arg.Timezone,
 		arg.Theme,
 		arg.Preferences,
+		arg.Provider,
+		arg.GoogleSub,
 	)
 	var i User
 	err := row.Scan(
@@ -58,12 +64,14 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.Preferences,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
+		&i.GoogleSub,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, username, password_hash, full_name, avatar, timezone, theme, preferences, created_at, updated_at FROM users
+SELECT id, email, username, password_hash, full_name, avatar, timezone, theme, preferences, created_at, updated_at, provider, google_sub FROM users
 WHERE id = $1
 `
 
@@ -82,12 +90,14 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.Preferences,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
+		&i.GoogleSub,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, username, password_hash, full_name, avatar, timezone, theme, preferences, created_at, updated_at FROM users
+SELECT id, email, username, password_hash, full_name, avatar, timezone, theme, preferences, created_at, updated_at, provider, google_sub FROM users
 WHERE email = $1
 `
 
@@ -106,12 +116,75 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.Preferences,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
+		&i.GoogleSub,
+	)
+	return i, err
+}
+
+const getUserByGoogleSub = `-- name: GetUserByGoogleSub :one
+SELECT id, email, username, password_hash, full_name, avatar, timezone, theme, preferences, created_at, updated_at, provider, google_sub FROM users
+WHERE google_sub = $1
+`
+
+func (q *Queries) GetUserByGoogleSub(ctx context.Context, googleSub *string) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByGoogleSub, googleSub)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Username,
+		&i.PasswordHash,
+		&i.FullName,
+		&i.Avatar,
+		&i.Timezone,
+		&i.Theme,
+		&i.Preferences,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Provider,
+		&i.GoogleSub,
+	)
+	return i, err
+}
+
+const linkGoogleAccount = `-- name: LinkGoogleAccount :one
+UPDATE users
+SET
+    google_sub = $2,
+    updated_at = CURRENT_TIMESTAMP
+WHERE id = $1
+RETURNING id, email, username, password_hash, full_name, avatar, timezone, theme, preferences, created_at, updated_at, provider, google_sub
+`
+
+type LinkGoogleAccountParams struct {
+	ID        uuid.UUID `json:"id"`
+	GoogleSub *string   `json:"google_sub"`
+}
+
+func (q *Queries) LinkGoogleAccount(ctx context.Context, arg LinkGoogleAccountParams) (User, error) {
+	row := q.db.QueryRow(ctx, linkGoogleAccount, arg.ID, arg.GoogleSub)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Username,
+		&i.PasswordHash,
+		&i.FullName,
+		&i.Avatar,
+		&i.Timezone,
+		&i.Theme,
+		&i.Preferences,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Provider,
+		&i.GoogleSub,
 	)
 	return i, err
 }
 
 const getUserByUsername = `-- name: GetUserByUsername :one
-SELECT id, email, username, password_hash, full_name, avatar, timezone, theme, preferences, created_at, updated_at FROM users
+SELECT id, email, username, password_hash, full_name, avatar, timezone, theme, preferences, created_at, updated_at, provider, google_sub FROM users
 WHERE username = $1
 `
 
@@ -130,6 +203,8 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 		&i.Preferences,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
+		&i.GoogleSub,
 	)
 	return i, err
 }
@@ -143,7 +218,7 @@ SET
     preferences = COALESCE($4, preferences),
     updated_at = CURRENT_TIMESTAMP
 WHERE id = $5
-RETURNING id, email, username, password_hash, full_name, avatar, timezone, theme, preferences, created_at, updated_at
+RETURNING id, email, username, password_hash, full_name, avatar, timezone, theme, preferences, created_at, updated_at, provider, google_sub
 `
 
 type UpdateUserProfileParams struct {
@@ -175,6 +250,8 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 		&i.Preferences,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
+		&i.GoogleSub,
 	)
 	return i, err
 }
@@ -189,7 +266,7 @@ WHERE id = $1
 
 type UpdateUserPasswordParams struct {
 	ID           uuid.UUID `json:"id"`
-	PasswordHash string    `json:"password_hash"`
+	PasswordHash *string   `json:"password_hash"`
 }
 
 func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error {
@@ -203,7 +280,7 @@ SET
     avatar = $2,
     updated_at = CURRENT_TIMESTAMP
 WHERE id = $1
-RETURNING id, email, username, password_hash, full_name, avatar, timezone, theme, preferences, created_at, updated_at
+RETURNING id, email, username, password_hash, full_name, avatar, timezone, theme, preferences, created_at, updated_at, provider, google_sub
 `
 
 type UpdateUserAvatarParams struct {
@@ -226,6 +303,8 @@ func (q *Queries) UpdateUserAvatar(ctx context.Context, arg UpdateUserAvatarPara
 		&i.Preferences,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
+		&i.GoogleSub,
 	)
 	return i, err
 }

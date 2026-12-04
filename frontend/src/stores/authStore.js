@@ -30,6 +30,12 @@ const useAuthStore = create((set) => ({
     set({ user, isAuthenticated: true });
   },
 
+  /** Exchanges a Google ID token for a FlowState session. */
+  googleLogin: async (credential) => {
+    const user = storeSession(await authAPI.google(credential));
+    set({ user, isAuthenticated: true });
+  },
+
   register: async (details) => {
     const user = storeSession(await authAPI.register(details));
     set({ user, isAuthenticated: true });

@@ -78,6 +78,29 @@ func (ctrl *UserController) Login(c *gin.Context) {
 	respondSuccess(c, http.StatusOK, result)
 }
 
+type googleLoginRequest struct {
+	IDToken string `json:"id_token" binding:"required,max=8192"`
+}
+
+// GoogleLogin godoc
+// POST /api/v1/auth/google
+// Exchanges a Google ID token for FlowState access and refresh tokens.
+func (ctrl *UserController) GoogleLogin(c *gin.Context) {
+	var req googleLoginRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, domain.ErrInvalidInput)
+		return
+	}
+
+	result, err := ctrl.authUsecase.GoogleLogin(c.Request.Context(), req.IDToken)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+
+	respondSuccess(c, http.StatusOK, result)
+}
+
 type refreshTokenRequest struct {
 	RefreshToken string `json:"refresh_token"`
 	Refresh      string `json:"refresh"` // Django SimpleJWT compatibility

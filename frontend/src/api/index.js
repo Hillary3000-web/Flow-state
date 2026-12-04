@@ -11,6 +11,7 @@ export function errorMessage(err, fallback = 'Something went wrong. Please try a
 export const authAPI = {
   register: (data) => client.post('/auth/register', data).then(unwrap),
   login: (data) => client.post('/auth/login', data).then(unwrap),
+  google: (idToken) => client.post('/auth/google', { id_token: idToken }).then(unwrap),
   getMe: () => client.get('/auth/me').then(unwrap),
   updateMe: (data) => client.patch('/auth/me', data).then(unwrap),
   changePassword: (data) => client.post('/auth/change-password', data).then(unwrap),

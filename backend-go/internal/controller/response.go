@@ -52,6 +52,16 @@ func respondError(c *gin.Context, err error) {
 		statusCode = http.StatusConflict
 	case errors.Is(err, domain.ErrCheckinAlreadyExists):
 		statusCode = http.StatusConflict
+	case errors.Is(err, domain.ErrGoogleNotConfigured):
+		statusCode = http.StatusServiceUnavailable
+	case errors.Is(err, domain.ErrGoogleTokenInvalid):
+		statusCode = http.StatusUnauthorized
+	case errors.Is(err, domain.ErrGoogleEmailUnverified):
+		statusCode = http.StatusForbidden
+	case errors.Is(err, domain.ErrGoogleAccountMismatch):
+		statusCode = http.StatusConflict
+	case errors.Is(err, domain.ErrNoPassword):
+		statusCode = http.StatusBadRequest
 	default:
 		log.Printf("[API ERROR] %s %s -> %v", c.Request.Method, c.Request.URL.Path, err)
 		statusCode = http.StatusInternalServerError

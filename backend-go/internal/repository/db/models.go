@@ -14,7 +14,7 @@ type User struct {
 	ID           uuid.UUID `json:"id"`
 	Email        string    `json:"email"`
 	Username     string    `json:"username"`
-	PasswordHash string    `json:"password_hash"`
+	PasswordHash *string   `json:"password_hash"`
 	FullName     string    `json:"full_name"`
 	Avatar       *string   `json:"avatar"`
 	Timezone     string    `json:"timezone"`
@@ -22,6 +22,8 @@ type User struct {
 	Preferences  []byte    `json:"preferences"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+	Provider     string    `json:"provider"`
+	GoogleSub    *string   `json:"google_sub"`
 }
 
 type Task struct {

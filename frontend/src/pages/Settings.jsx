@@ -110,6 +110,7 @@ export default function Settings() {
   const navigate = useNavigate();
   const { theme, setTheme } = useUIStore();
   const userId = useAuthStore((s) => s.user?.id);
+  const hasPassword = useAuthStore((s) => s.user?.has_password !== false);
   const logout = useAuthStore((s) => s.logout);
 
   const signOut = async () => {
@@ -137,7 +138,13 @@ export default function Settings() {
 
         <Card>
           <CardHeader title="Password" />
-          <PasswordForm />
+          {hasPassword ? (
+            <PasswordForm />
+          ) : (
+            <p className="p-5 text-sm text-muted">
+              You sign in with Google, so this account has no password. Manage sign-in from your Google account.
+            </p>
+          )}
         </Card>
 
         <Card className="flex items-center justify-between gap-4 p-5">

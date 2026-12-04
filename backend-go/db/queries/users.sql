@@ -6,9 +6,11 @@ INSERT INTO users (
     full_name,
     timezone,
     theme,
-    preferences
+    preferences,
+    provider,
+    google_sub
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
 ) RETURNING *;
 
 -- name: GetUserByID :one
@@ -18,6 +20,18 @@ WHERE id = $1;
 -- name: GetUserByEmail :one
 SELECT * FROM users
 WHERE email = $1;
+
+-- name: GetUserByGoogleSub :one
+SELECT * FROM users
+WHERE google_sub = $1;
+
+-- name: LinkGoogleAccount :one
+UPDATE users
+SET
+    google_sub = $2,
+    updated_at = CURRENT_TIMESTAMP
+WHERE id = $1
+RETURNING *;
 
 -- name: GetUserByUsername :one
 SELECT * FROM users

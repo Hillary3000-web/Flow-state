@@ -22,12 +22,23 @@ func (t Theme) Valid() bool {
 	return t == ThemeLight || t == ThemeDark || t == ThemeSystem
 }
 
+// AuthProvider records how an account was created.
+type AuthProvider string
+
+const (
+	ProviderEmail  AuthProvider = "email"
+	ProviderGoogle AuthProvider = "google"
+)
+
 // User represents the core account entity.
 type User struct {
 	ID           uuid.UUID       `json:"id"`
 	Email        string          `json:"email"`
 	Username     string          `json:"username"`
-	PasswordHash string          `json:"-"`
+	PasswordHash string          `json:"-"` // empty for accounts that only sign in with Google
+	HasPassword  bool            `json:"has_password"`
+	Provider     AuthProvider    `json:"provider"`
+	GoogleSub    string          `json:"-"` // Google account ID; empty when not linked
 	FullName     string          `json:"full_name"`
 	Avatar       *string         `json:"avatar"`
 	Timezone     string          `json:"timezone"`
@@ -43,6 +54,8 @@ type UserRepository interface {
 	GetByID(ctx context.Context, id uuid.UUID) (*User, error)
 	GetByEmail(ctx context.Context, email string) (*User, error)
 	GetByUsername(ctx context.Context, username string) (*User, error)
+	GetByGoogleSub(ctx context.Context, sub string) (*User, error)
+	LinkGoogle(ctx context.Context, id uuid.UUID, sub string) (*User, error)
 	UpdateProfile(ctx context.Context, user *User) error
 	UpdatePassword(ctx context.Context, id uuid.UUID, passwordHash string) error
 	UpdateAvatar(ctx context.Context, id uuid.UUID, avatarURL *string) error

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { errorMessage } from '../api';
+import GoogleButton from '../components/auth/GoogleButton';
 import AuthLayout, { FormError } from '../components/layout/AuthLayout';
 import useSlowNotice from '../hooks/useSlowNotice';
 import { Button, Field, Input } from '../components/ui';
@@ -66,6 +67,7 @@ export default function Register() {
       }
     >
       <FormError>{error}</FormError>
+      <GoogleButton mode="signup" onError={setError} />
       <form onSubmit={submit} className="space-y-4">
         {FIELDS.map(({ key, label, hint, ...input }) => (
           <Field key={key} label={label} htmlFor={key} hint={hint}>

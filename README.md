@@ -61,6 +61,7 @@ cd backend-go
 # apply the migrations in order (or: goose -dir db/migrations postgres "$DATABASE_URL" up)
 psql "$DATABASE_URL" -f db/migrations/00001_initial_schema.sql
 psql "$DATABASE_URL" -f db/migrations/00002_drop_unused_tables_and_system_theme.sql
+psql "$DATABASE_URL" -f db/migrations/00003_google_sign_in.sql
 go run ./cmd/api            # http://localhost:8080 (or ./start-api.ps1 on Windows)
 ```
 
@@ -69,6 +70,7 @@ go run ./cmd/api            # http://localhost:8080 (or ./start-api.ps1 on Windo
 | `DATABASE_URL` | `postgres://postgres:postgres@localhost:5432/flowstate?sslmode=disable` | |
 | `JWT_SECRET` | dev-only fallback | **Required** (≥ 32 chars) when `GIN_MODE=release` |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,…` | Comma-separated |
+| `GOOGLE_CLIENT_ID` | unset | OAuth client ID; enables `POST /auth/google` (503 when unset) |
 | `PORT` | `8080` | |
 
 After changing anything in `db/queries/`, regenerate the data layer with `sqlc generate`.
@@ -82,6 +84,19 @@ npm run dev                 # http://localhost:5173
 ```
 
 `VITE_API_URL` points the app at the API (default `http://localhost:8080`).
+`VITE_GOOGLE_CLIENT_ID` (in `frontend/.env.local`) shows the "Sign in with Google" button; leave it
+empty to hide it.
+
+### Sign in with Google
+
+1. In Google Cloud Console → APIs & Services → Credentials, open your **OAuth 2.0 Client ID**
+   (type: Web application).
+2. Under **Authorized JavaScript origins** add `http://localhost:5173` and
+   `https://flow-state-liart.vercel.app`. No redirect URIs are needed (ID-token flow).
+3. Use the same client ID for `VITE_GOOGLE_CLIENT_ID` (web) and `GOOGLE_CLIENT_ID` (API).
+
+Google accounts are linked to existing accounts by **verified** email, and afterwards by
+Google's stable account ID. Accounts created with Google have no password.
 
 ### Checks
 
@@ -100,7 +115,7 @@ calendar; it defaults to UTC. `GET /health` returns 503 when the database is unr
 
 | Area | Endpoints |
 |---|---|
-| Auth | `POST /auth/register` · `POST /auth/login` · `POST /auth/refresh` · `GET/PATCH /auth/me` · `POST /auth/change-password` |
+| Auth | `POST /auth/register` · `POST /auth/login` · `POST /auth/google` · `POST /auth/refresh` · `GET/PATCH /auth/me` · `POST /auth/change-password` |
 | Tasks | `GET/POST /tasks` (`limit` ≤ 200, `offset`) · `GET/PATCH/DELETE /tasks/:id` · `POST /tasks/:id/complete` · `POST /tasks/quick-capture` · `PATCH /tasks/reorder` |
 | Habits | `GET/POST /habits` · `DELETE /habits/:id` · `POST /habits/:id/checkin` (toggles today) · `GET /habits/:id/streaks` · `GET /habits/progress` |
 | Focus | `GET/POST /focus/sessions` · `GET/PATCH /focus/sessions/:id` · `GET /focus/stats` |
@@ -108,8 +123,8 @@ calendar; it defaults to UTC. `GET /health` returns 503 when the database is unr
 
 ## Deployment
 
-- **API → Render:** build `go build -o api ./cmd/api`, start `./api`. Set `GIN_MODE=release`, `JWT_SECRET`, `DATABASE_URL` (Supabase transaction pooler) and `CORS_ALLOWED_ORIGINS`.
-- **Web → Vercel:** root `frontend/`, build `npm run build`, output `dist/`, env `VITE_API_URL`.
+- **API → Render:** build `go build -o api ./cmd/api`, start `./api`. Set `GIN_MODE=release`, `JWT_SECRET`, `DATABASE_URL` (Supabase transaction pooler), `CORS_ALLOWED_ORIGINS` and `GOOGLE_CLIENT_ID`.
+- **Web → Vercel:** root `frontend/`, build `npm run build`, output `dist/`, env `VITE_API_URL` and `VITE_GOOGLE_CLIENT_ID`.
 
 ---
 

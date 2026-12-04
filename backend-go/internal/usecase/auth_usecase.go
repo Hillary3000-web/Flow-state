@@ -38,6 +38,8 @@ type AuthUsecase interface {
 	GetMe(ctx context.Context, userID uuid.UUID) (*domain.User, error)
 	UpdateProfile(ctx context.Context, userID uuid.UUID, fullName *string, timezone *string, theme *domain.Theme, preferences []byte) (*domain.User, error)
 	ChangePassword(ctx context.Context, userID uuid.UUID, oldPassword, newPassword string) error
+	// GoogleLogin signs in with a Google ID token, creating or linking the account by verified email.
+	GoogleLogin(ctx context.Context, idToken string) (*AuthResponse, error)
 }
 
 // MaxFullNameLength matches the users.full_name column.
@@ -46,14 +48,27 @@ const MaxFullNameLength = 255
 type authUsecase struct {
 	userRepo domain.UserRepository
 	jwtMgr   *JWTManager
+	google   GoogleVerifier // nil when Sign in with Google is not configured
+}
+
+// AuthOption configures optional parts of the auth usecase.
+type AuthOption func(*authUsecase)
+
+// WithGoogleVerifier enables Sign in with Google.
+func WithGoogleVerifier(v GoogleVerifier) AuthOption {
+	return func(u *authUsecase) { u.google = v }
 }
 
 // NewAuthUsecase constructs an AuthUsecase instance.
-func NewAuthUsecase(userRepo domain.UserRepository, jwtMgr *JWTManager) AuthUsecase {
-	return &authUsecase{
+func NewAuthUsecase(userRepo domain.UserRepository, jwtMgr *JWTManager, opts ...AuthOption) AuthUsecase {
+	u := &authUsecase{
 		userRepo: userRepo,
 		jwtMgr:   jwtMgr,
 	}
+	for _, opt := range opts {
+		opt(u)
+	}
+	return u
 }
 
 func (u *authUsecase) Register(ctx context.Context, in RegisterInput) (*AuthResponse, error) {
@@ -114,8 +129,8 @@ func (u *authUsecase) Login(ctx context.Context, in LoginInput) (*AuthResponse, 
 		return nil, err
 	}
 
-	// Verify password
-	if err := CheckPassword(in.Password, user.PasswordHash); err != nil {
+	// Google-only accounts have no password, so a password can never match.
+	if user.PasswordHash == "" || CheckPassword(in.Password, user.PasswordHash) != nil {
 		return nil, domain.ErrInvalidCredentials
 	}
 
@@ -207,6 +222,9 @@ func (u *authUsecase) ChangePassword(ctx context.Context, userID uuid.UUID, oldP
 		return err
 	}
 
+	if user.PasswordHash == "" {
+		return domain.ErrNoPassword
+	}
 	if err := CheckPassword(oldPassword, user.PasswordHash); err != nil {
 		return domain.ErrInvalidPassword
 	}

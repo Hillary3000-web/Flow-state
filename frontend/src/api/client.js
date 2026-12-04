@@ -52,7 +52,7 @@ client.interceptors.response.use(
   (response) => response,
   async (error) => {
     const original = error.config;
-    const isAuthCall = original?.url?.startsWith('/auth/login') || original?.url?.startsWith('/auth/register');
+    const isAuthCall = ['/auth/login', '/auth/register', '/auth/google'].some((path) => original?.url?.startsWith(path));
 
     if (error.response?.status === 401 && original && !original._retry && !isAuthCall) {
       original._retry = true;

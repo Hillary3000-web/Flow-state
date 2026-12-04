@@ -46,11 +46,25 @@ func mapDBUserToDomain(u *db.User) *domain.User {
 	if len(pref) == 0 {
 		pref = []byte("{}")
 	}
+	var hash, sub string
+	if u.PasswordHash != nil {
+		hash = *u.PasswordHash
+	}
+	if u.GoogleSub != nil {
+		sub = *u.GoogleSub
+	}
+	provider := domain.AuthProvider(u.Provider)
+	if provider == "" {
+		provider = domain.ProviderEmail
+	}
 	return &domain.User{
 		ID:           u.ID,
 		Email:        u.Email,
 		Username:     u.Username,
-		PasswordHash: u.PasswordHash,
+		PasswordHash: hash,
+		HasPassword:  hash != "",
+		Provider:     provider,
+		GoogleSub:    sub,
 		FullName:     u.FullName,
 		Avatar:       u.Avatar,
 		Timezone:     u.Timezone,

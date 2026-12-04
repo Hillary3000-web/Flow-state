@@ -133,3 +133,11 @@ func (m *MockHabitUsecase) DeleteHabit(ctx context.Context, userID uuid.UUID, ta
 	args := m.Called(ctx, userID, taskID)
 	return args.Error(0)
 }
+
+func (m *MockAuthUsecase) GoogleLogin(ctx context.Context, idToken string) (*usecase.AuthResponse, error) {
+	args := m.Called(ctx, idToken)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*usecase.AuthResponse), args.Error(1)
+}

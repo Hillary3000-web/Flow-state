@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/flowstate/backend/internal/controller/middleware"
@@ -270,4 +271,41 @@ func TestUserController_ChangePassword_InvalidOldPassword(t *testing.T) {
 
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	mockAuth.AssertExpectations(t)
+}
+
+func TestUserController_GoogleLogin(t *testing.T) {
+	post := func(m *MockAuthUsecase, body string) *httptest.ResponseRecorder {
+		r := gin.New()
+		r.POST("/auth/google", NewUserController(m).GoogleLogin)
+		req, _ := http.NewRequest(http.MethodPost, "/auth/google", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w
+	}
+
+	m := new(MockAuthUsecase)
+	assert.Equal(t, http.StatusBadRequest, post(m, `{}`).Code, "id_token is required")
+	m.AssertNotCalled(t, "GoogleLogin", mock.Anything, mock.Anything)
+
+	m = new(MockAuthUsecase)
+	m.On("GoogleLogin", mock.Anything, "tok").Return(&usecase.AuthResponse{
+		User:   &domain.User{ID: uuid.New(), Email: "ada@example.com"},
+		Tokens: &usecase.TokenPair{AccessToken: "a", RefreshToken: "r"},
+	}, nil)
+	w := post(m, `{"id_token":"tok"}`)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), `"access_token":"a"`)
+
+	cases := map[error]int{
+		domain.ErrGoogleNotConfigured:   http.StatusServiceUnavailable,
+		domain.ErrGoogleTokenInvalid:    http.StatusUnauthorized,
+		domain.ErrGoogleEmailUnverified: http.StatusForbidden,
+		domain.ErrGoogleAccountMismatch: http.StatusConflict,
+	}
+	for err, code := range cases {
+		m = new(MockAuthUsecase)
+		m.On("GoogleLogin", mock.Anything, "tok").Return(nil, err)
+		assert.Equal(t, code, post(m, `{"id_token":"tok"}`).Code, err.Error())
+	}
 }

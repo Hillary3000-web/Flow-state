@@ -16,6 +16,8 @@ type Querier interface {
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
+	GetUserByGoogleSub(ctx context.Context, googleSub *string) (User, error)
+	LinkGoogleAccount(ctx context.Context, arg LinkGoogleAccountParams) (User, error)
 	GetUserByUsername(ctx context.Context, username string) (User, error)
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error)
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error

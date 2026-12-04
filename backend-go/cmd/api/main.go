@@ -78,7 +78,14 @@ func main() {
 
 	// JWT Manager & Usecases
 	jwtMgr := usecase.NewJWTManager(jwtSecret, 60*time.Minute, 7*24*time.Hour)
-	authUsecase := usecase.NewAuthUsecase(userRepo, jwtMgr)
+	var authOpts []usecase.AuthOption
+	if googleClientID := strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")); googleClientID != "" {
+		authOpts = append(authOpts, usecase.WithGoogleVerifier(usecase.NewGoogleVerifier(googleClientID)))
+		log.Println("Sign in with Google enabled.")
+	} else {
+		log.Println("GOOGLE_CLIENT_ID is not set; Sign in with Google is disabled.")
+	}
+	authUsecase := usecase.NewAuthUsecase(userRepo, jwtMgr, authOpts...)
 	habitUsecase := usecase.NewHabitUsecase(habitRepo, taskRepo)
 	taskUsecase := usecase.NewTaskUsecase(taskRepo)
 	focusUsecase := usecase.NewFocusUsecase(focusRepo)
@@ -129,6 +136,7 @@ func main() {
 			authGroup.POST("/register/", userCtrl.Register)
 			authGroup.POST("/login", userCtrl.Login)
 			authGroup.POST("/login/", userCtrl.Login)
+			authGroup.POST("/google", userCtrl.GoogleLogin)
 			authGroup.POST("/refresh", userCtrl.RefreshToken)
 			authGroup.POST("/refresh/", userCtrl.RefreshToken)
 

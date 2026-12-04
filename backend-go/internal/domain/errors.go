@@ -17,4 +17,10 @@ var (
 	ErrUserAlreadyExists    = errors.New("user with this email or username already exists")
 	ErrHabitNotFound        = errors.New("habit not found")
 	ErrCheckinAlreadyExists = errors.New("checkin already completed for today")
+
+	ErrGoogleNotConfigured   = errors.New("sign in with Google is not available")
+	ErrGoogleTokenInvalid    = errors.New("Google sign-in failed, please try again")
+	ErrGoogleEmailUnverified = errors.New("your Google account's email address is not verified")
+	ErrGoogleAccountMismatch = errors.New("this email is already linked to a different Google account")
+	ErrNoPassword            = errors.New("this account signs in with Google and has no password")
 )
