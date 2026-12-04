@@ -3,6 +3,7 @@ package repository
 import (
 	"encoding/json"
 	"errors"
+	"log"
 
 	"github.com/flowstate/backend/internal/domain"
 	"github.com/flowstate/backend/internal/repository/db"
@@ -32,6 +33,8 @@ func mapDBError(err error) error {
 			"22007", // invalid_datetime_format
 			"22008", // datetime_field_overflow
 			"22P02": // invalid_text_representation
+			// Logged so a rejected query shows its real cause in the server logs.
+			log.Printf("database rejected input: SQLSTATE %s: %s", pgErr.Code, pgErr.Message)
 			return domain.ErrInvalidInput
 		}
 	}
@@ -42,7 +45,7 @@ func mapDBUserToDomain(u *db.User) *domain.User {
 	if u == nil {
 		return nil
 	}
-	pref := u.Preferences
+	pref := []byte(u.Preferences)
 	if len(pref) == 0 {
 		pref = []byte("{}")
 	}
@@ -149,7 +152,7 @@ func mapDBFocusSessionToDomain(f *db.FocusSession) *domain.FocusSession {
 	}
 	log := f.DistractionLog
 	if len(log) == 0 {
-		log = []byte("[]")
+		log = "[]"
 	}
 	return &domain.FocusSession{
 		ID:              f.ID,

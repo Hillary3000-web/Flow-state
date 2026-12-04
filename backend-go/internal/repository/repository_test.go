@@ -19,6 +19,7 @@ import (
 type recordingDB struct {
 	sql  string
 	args []interface{}
+	row  pgx.Row // returned by QueryRow when set; defaults to "no rows"
 }
 
 func (r *recordingDB) Exec(_ context.Context, sql string, args ...interface{}) (pgconn.CommandTag, error) {
@@ -33,6 +34,9 @@ func (r *recordingDB) Query(_ context.Context, sql string, args ...interface{}) 
 
 func (r *recordingDB) QueryRow(_ context.Context, sql string, args ...interface{}) pgx.Row {
 	r.sql, r.args = sql, args
+	if r.row != nil {
+		return r.row
+	}
 	return noRow{}
 }
 

@@ -34,7 +34,7 @@ type CreateUserParams struct {
 	FullName     string  `json:"full_name"`
 	Timezone     string  `json:"timezone"`
 	Theme        string  `json:"theme"`
-	Preferences  []byte  `json:"preferences"`
+	Preferences  string  `json:"preferences"`
 	Provider     string  `json:"provider"`
 	GoogleSub    *string `json:"google_sub"`
 }
@@ -225,7 +225,7 @@ type UpdateUserProfileParams struct {
 	FullName    *string   `json:"full_name"`
 	Timezone    *string   `json:"timezone"`
 	Theme       *string   `json:"theme"`
-	Preferences []byte    `json:"preferences"`
+	Preferences *string   `json:"preferences"`
 	ID          uuid.UUID `json:"id"`
 }
 

@@ -50,7 +50,7 @@ func (r *focusRepository) GetByID(ctx context.Context, id uuid.UUID, userID uuid
 
 	distractionLog := row.DistractionLog
 	if len(distractionLog) == 0 {
-		distractionLog = []byte("[]")
+		distractionLog = "[]"
 	}
 
 	dom := &domain.FocusSession{
@@ -74,9 +74,9 @@ func (r *focusRepository) GetByID(ctx context.Context, id uuid.UUID, userID uuid
 }
 
 func (r *focusRepository) EndSession(ctx context.Context, id uuid.UUID, userID uuid.UUID, endedAt time.Time, durationSeconds int, distractionLog json.RawMessage, isCompleted bool) (*domain.FocusSession, error) {
-	log := []byte(distractionLog)
-	if len(log) == 0 {
-		log = []byte("[]")
+	log := string(distractionLog)
+	if log == "" {
+		log = "[]"
 	}
 	updated, err := r.q.EndFocusSession(ctx, db.EndFocusSessionParams{
 		ID:              id,
@@ -106,7 +106,7 @@ func (r *focusRepository) ListByUserID(ctx context.Context, userID uuid.UUID, li
 	for i, row := range rows {
 		log := row.DistractionLog
 		if len(log) == 0 {
-			log = []byte("[]")
+			log = "[]"
 		}
 		item := &domain.FocusSession{
 			ID:              row.ID,

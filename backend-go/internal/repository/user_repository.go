@@ -18,9 +18,9 @@ func NewUserRepository(q *db.Queries) domain.UserRepository {
 }
 
 func (r *userRepository) Create(ctx context.Context, u *domain.User) error {
-	pref := []byte(u.Preferences)
-	if len(pref) == 0 {
-		pref = []byte("{}")
+	pref := string(u.Preferences)
+	if pref == "" {
+		pref = "{}"
 	}
 	theme := string(u.Theme)
 	if theme == "" {
@@ -118,9 +118,10 @@ func (r *userRepository) UpdateProfile(ctx context.Context, u *domain.User) erro
 		t := string(u.Theme)
 		theme = &t
 	}
-	var pref []byte
+	var pref *string
 	if len(u.Preferences) > 0 {
-		pref = []byte(u.Preferences)
+		p := string(u.Preferences)
+		pref = &p
 	}
 
 	updated, err := r.q.UpdateUserProfile(ctx, db.UpdateUserProfileParams{

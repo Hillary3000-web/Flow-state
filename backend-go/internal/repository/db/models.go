@@ -19,7 +19,7 @@ type User struct {
 	Avatar       *string   `json:"avatar"`
 	Timezone     string    `json:"timezone"`
 	Theme        string    `json:"theme"`
-	Preferences  []byte    `json:"preferences"`
+	Preferences  string    `json:"preferences"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 	Provider     string    `json:"provider"`
@@ -79,7 +79,7 @@ type FocusSession struct {
 	DurationSeconds int32      `json:"duration_seconds"`
 	SessionType     string     `json:"session_type"`
 	TargetMinutes   int32      `json:"target_minutes"`
-	DistractionLog  []byte     `json:"distraction_log"`
+	DistractionLog  string     `json:"distraction_log"`
 	IsCompleted     bool       `json:"is_completed"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`

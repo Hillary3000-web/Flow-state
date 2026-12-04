@@ -74,7 +74,7 @@ type GetFocusSessionByIDRow struct {
 	DurationSeconds int32      `json:"duration_seconds"`
 	SessionType     string     `json:"session_type"`
 	TargetMinutes   int32      `json:"target_minutes"`
-	DistractionLog  []byte     `json:"distraction_log"`
+	DistractionLog  string     `json:"distraction_log"`
 	IsCompleted     bool       `json:"is_completed"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
@@ -119,7 +119,7 @@ type EndFocusSessionParams struct {
 	UserID          uuid.UUID  `json:"user_id"`
 	EndedAt         *time.Time `json:"ended_at"`
 	DurationSeconds int32      `json:"duration_seconds"`
-	DistractionLog  []byte     `json:"distraction_log"`
+	DistractionLog  string     `json:"distraction_log"`
 	IsCompleted     bool       `json:"is_completed"`
 }
 
@@ -168,7 +168,7 @@ type ListFocusSessionsByUserIDRow struct {
 	DurationSeconds int32      `json:"duration_seconds"`
 	SessionType     string     `json:"session_type"`
 	TargetMinutes   int32      `json:"target_minutes"`
-	DistractionLog  []byte     `json:"distraction_log"`
+	DistractionLog  string     `json:"distraction_log"`
 	IsCompleted     bool       `json:"is_completed"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`

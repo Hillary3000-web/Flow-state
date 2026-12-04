@@ -15,3 +15,13 @@ sql:
         overrides:
           - db_type: "uuid"
             go_type: "github.com/google/uuid.UUID"
+          # jsonb as text: with pgx's simple protocol (needed for Supabase's transaction
+          # pooler) a []byte argument is sent as a bytea hex literal, which Postgres
+          # rejects as JSON. A string is sent as plain text, which it accepts.
+          - db_type: "jsonb"
+            go_type: "string"
+          - db_type: "jsonb"
+            nullable: true
+            go_type:
+              type: "string"
+              pointer: true
