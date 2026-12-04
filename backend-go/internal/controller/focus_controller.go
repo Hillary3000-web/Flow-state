@@ -29,7 +29,7 @@ type createFocusSessionRequest struct {
 }
 
 type updateFocusSessionRequest struct {
-	DurationSeconds int             `json:"duration_seconds"`
+	DurationSeconds int             `json:"duration_seconds" binding:"min=0"`
 	DistractionLog  json.RawMessage `json:"distraction_log"`
 	IsCompleted     bool            `json:"is_completed"`
 }
@@ -129,4 +129,3 @@ func (ctrl *FocusController) GetStats(c *gin.Context) {
 	}
 	respondSuccess(c, http.StatusOK, stats)
 }
-

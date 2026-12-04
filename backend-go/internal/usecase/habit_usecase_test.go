@@ -94,129 +94,161 @@ func TestCheckinHabit_TaskNotRecurring(t *testing.T) {
 	mockTaskRepo.AssertExpectations(t)
 }
 
-func TestCheckinHabit_IdempotentSameDay(t *testing.T) {
-	mockHabitRepo := new(MockHabitRepository)
-	mockTaskRepo := new(MockTaskRepository)
-	usecase := NewHabitUsecase(mockHabitRepo, mockTaskRepo)
+func habitFixture(userID uuid.UUID) *domain.Task {
+	return &domain.Task{ID: uuid.New(), UserID: userID, Title: "Read", IsRecurring: true}
+}
+
+func TestCheckinHabit_ChecksTodayAndExtendsStreak(t *testing.T) {
+	habitRepo, taskRepo := new(MockHabitRepository), new(MockTaskRepository)
+	uc := NewHabitUsecase(habitRepo, taskRepo)
 	ctx := context.Background()
-
 	userID := uuid.New()
-	taskID := uuid.New()
-	today := time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)
-	normalizedToday := time.Date(2026, 10, 4, 0, 0, 0, 0, time.UTC)
+	habit := habitFixture(userID)
+	today := domain.Today(ctx)
 
-	habitTask := &domain.Task{
-		ID:          taskID,
-		UserID:      userID,
-		Title:       "Daily Coding",
-		IsRecurring: true,
-	}
+	taskRepo.On("GetByID", ctx, habit.ID, userID).Return(habit, nil)
+	habitRepo.On("CompletedDates", ctx, userID).Return(map[uuid.UUID][]time.Time{
+		habit.ID: {today.AddDate(0, 0, -2), today.AddDate(0, 0, -1)},
+	}, nil)
+	habitRepo.On("UpsertStreak", ctx, mock.MatchedBy(func(s *domain.HabitStreak) bool {
+		return s.StreakDate.Equal(today) && s.CompletedToday && s.CurrentStreak == 3 && s.LongestStreak == 3
+	})).Return(nil)
 
-	existingStreak := &domain.HabitStreak{
-		ID:             uuid.New(),
-		UserID:         userID,
-		TaskID:         taskID,
-		StreakDate:     normalizedToday,
-		CurrentStreak:  5,
-		LongestStreak:  5,
-		CompletedToday: true,
-	}
-
-	mockTaskRepo.On("GetByID", ctx, taskID, userID).Return(habitTask, nil)
-	mockHabitRepo.On("GetStreakByDate", ctx, userID, taskID, normalizedToday).Return(existingStreak, nil)
-	mockHabitRepo.On("UpsertStreak", ctx, mock.Anything).Return(nil)
-
-	res, err := usecase.CheckinHabit(ctx, userID, taskID, today)
+	res, err := uc.CheckinHabit(ctx, userID, habit.ID, time.Time{})
 
 	assert.NoError(t, err)
-	assert.Equal(t, 4, res.CurrentStreak)
+	assert.True(t, res.CompletedToday)
+	assert.Equal(t, 3, res.CurrentStreak)
+	habitRepo.AssertExpectations(t)
+}
+
+func TestCheckinHabit_UncheckRecomputesLongestStreak(t *testing.T) {
+	habitRepo, taskRepo := new(MockHabitRepository), new(MockTaskRepository)
+	uc := NewHabitUsecase(habitRepo, taskRepo)
+	ctx := context.Background()
+	userID := uuid.New()
+	habit := habitFixture(userID)
+	today := domain.Today(ctx)
+
+	taskRepo.On("GetByID", ctx, habit.ID, userID).Return(habit, nil)
+	habitRepo.On("CompletedDates", ctx, userID).Return(map[uuid.UUID][]time.Time{
+		habit.ID: {today.AddDate(0, 0, -2), today.AddDate(0, 0, -1), today},
+	}, nil)
+	habitRepo.On("UpsertStreak", ctx, mock.Anything).Return(nil)
+
+	res, err := uc.CheckinHabit(ctx, userID, habit.ID, time.Time{})
+
+	assert.NoError(t, err)
 	assert.False(t, res.CompletedToday)
-	mockTaskRepo.AssertExpectations(t)
-	mockHabitRepo.AssertExpectations(t)
+	assert.Equal(t, 2, res.CurrentStreak, "yesterday's run is still alive")
+	assert.Equal(t, 2, res.LongestStreak, "unchecking must not leave the inflated longest streak")
 }
 
-func TestCheckinHabit_ConsecutiveDay(t *testing.T) {
-	mockHabitRepo := new(MockHabitRepository)
-	mockTaskRepo := new(MockTaskRepository)
-	usecase := NewHabitUsecase(mockHabitRepo, mockTaskRepo)
+func TestCheckinHabit_RejectsFutureDates(t *testing.T) {
+	habitRepo, taskRepo := new(MockHabitRepository), new(MockTaskRepository)
+	uc := NewHabitUsecase(habitRepo, taskRepo)
 	ctx := context.Background()
-
 	userID := uuid.New()
-	taskID := uuid.New()
-	day2 := time.Date(2026, 10, 2, 14, 0, 0, 0, time.UTC)
-	normalizedDay2 := time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
-	normalizedYesterday := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	habit := habitFixture(userID)
+	taskRepo.On("GetByID", ctx, habit.ID, userID).Return(habit, nil)
 
-	habitTask := &domain.Task{
-		ID:          taskID,
-		UserID:      userID,
-		Title:       "Morning Meditation",
-		IsRecurring: true,
-	}
+	_, err := uc.CheckinHabit(ctx, userID, habit.ID, domain.Today(ctx).AddDate(0, 0, 2))
 
-	yesterdayStreak := &domain.HabitStreak{
-		StreakDate:     normalizedYesterday,
-		CurrentStreak:  1,
-		LongestStreak:  1,
-		CompletedToday: true,
-	}
-
-	mockTaskRepo.On("GetByID", ctx, taskID, userID).Return(habitTask, nil)
-	mockHabitRepo.On("GetStreakByDate", ctx, userID, taskID, normalizedDay2).Return(nil, domain.ErrNotFound)
-	mockHabitRepo.On("GetStreakByDate", ctx, userID, taskID, normalizedYesterday).Return(yesterdayStreak, nil)
-	mockHabitRepo.On("UpsertStreak", ctx, mock.MatchedBy(func(s *domain.HabitStreak) bool {
-		return s.CurrentStreak == 2 && s.LongestStreak == 2 && s.CompletedToday == true
-	})).Return(nil)
-
-	res, err := usecase.CheckinHabit(ctx, userID, taskID, day2)
-
-	assert.NoError(t, err)
-	assert.Equal(t, 2, res.CurrentStreak)
-	assert.Equal(t, 2, res.LongestStreak)
-	mockTaskRepo.AssertExpectations(t)
-	mockHabitRepo.AssertExpectations(t)
+	assert.ErrorIs(t, err, domain.ErrInvalidInput)
+	habitRepo.AssertNotCalled(t, "UpsertStreak", mock.Anything, mock.Anything)
 }
 
-func TestCheckinHabit_BrokenStreak(t *testing.T) {
-	mockHabitRepo := new(MockHabitRepository)
-	mockTaskRepo := new(MockTaskRepository)
-	usecase := NewHabitUsecase(mockHabitRepo, mockTaskRepo)
-	ctx := context.Background()
-
+func TestCheckinHabit_UsesCallerTimezone(t *testing.T) {
+	habitRepo, taskRepo := new(MockHabitRepository), new(MockTaskRepository)
+	uc := NewHabitUsecase(habitRepo, taskRepo)
+	loc := time.FixedZone("UTC+14", 14*60*60)
+	ctx := domain.WithLocation(context.Background(), loc)
 	userID := uuid.New()
-	taskID := uuid.New()
-	day4 := time.Date(2026, 10, 4, 10, 0, 0, 0, time.UTC)
-	normalizedDay4 := time.Date(2026, 10, 4, 0, 0, 0, 0, time.UTC)
-	normalizedYesterday := time.Date(2026, 10, 3, 0, 0, 0, 0, time.UTC)
+	habit := habitFixture(userID)
+	localToday := domain.DateOf(time.Now().In(loc))
 
-	habitTask := &domain.Task{
-		ID:          taskID,
-		UserID:      userID,
-		Title:       "Morning Meditation",
-		IsRecurring: true,
-	}
-
-	historicalLatest := &domain.HabitStreak{
-		LongestStreak: 5,
-	}
-
-	mockTaskRepo.On("GetByID", ctx, taskID, userID).Return(habitTask, nil)
-	mockHabitRepo.On("GetStreakByDate", ctx, userID, taskID, normalizedDay4).Return(nil, domain.ErrNotFound)
-	// Yesterday was missed
-	mockHabitRepo.On("GetStreakByDate", ctx, userID, taskID, normalizedYesterday).Return(nil, domain.ErrNotFound)
-	mockHabitRepo.On("GetLatestStreak", ctx, userID, taskID).Return(historicalLatest, nil)
-	mockHabitRepo.On("UpsertStreak", ctx, mock.MatchedBy(func(s *domain.HabitStreak) bool {
-		// Streak resets to 1, longest preserved as 5
-		return s.CurrentStreak == 1 && s.LongestStreak == 5 && s.CompletedToday == true
+	taskRepo.On("GetByID", ctx, habit.ID, userID).Return(habit, nil)
+	habitRepo.On("CompletedDates", ctx, userID).Return(map[uuid.UUID][]time.Time{}, nil)
+	habitRepo.On("UpsertStreak", ctx, mock.MatchedBy(func(s *domain.HabitStreak) bool {
+		return s.StreakDate.Equal(localToday)
 	})).Return(nil)
 
-	res, err := usecase.CheckinHabit(ctx, userID, taskID, day4)
+	_, err := uc.CheckinHabit(ctx, userID, habit.ID, time.Time{})
+	assert.NoError(t, err)
+	habitRepo.AssertExpectations(t)
+}
+
+func TestListHabits_ComputesStreaksAndLastSevenDays(t *testing.T) {
+	habitRepo, taskRepo := new(MockHabitRepository), new(MockTaskRepository)
+	uc := NewHabitUsecase(habitRepo, taskRepo)
+	ctx := context.Background()
+	userID := uuid.New()
+	habit := habitFixture(userID)
+	today := domain.Today(ctx)
+
+	taskRepo.On("ListRecurring", ctx, userID).Return([]*domain.Task{habit}, nil)
+	habitRepo.On("CompletedDates", ctx, userID).Return(map[uuid.UUID][]time.Time{
+		habit.ID: {today.AddDate(0, 0, -9), today.AddDate(0, 0, -8), today.AddDate(0, 0, -7), today.AddDate(0, 0, -1), today},
+	}, nil)
+
+	habits, err := uc.ListHabits(ctx, userID)
 
 	assert.NoError(t, err)
-	assert.Equal(t, 1, res.CurrentStreak)
-	assert.Equal(t, 5, res.LongestStreak)
-	mockTaskRepo.AssertExpectations(t)
-	mockHabitRepo.AssertExpectations(t)
+	assert.True(t, habits[0].CheckedToday)
+	assert.Equal(t, 2, habits[0].CurrentStreak)
+	assert.Equal(t, 3, habits[0].LongestStreak)
+	assert.Equal(t, []bool{false, false, false, false, false, true, true}, habits[0].CompletedDays7D)
+	habitRepo.AssertNumberOfCalls(t, "CompletedDates", 1) // one query for all habits, not one per habit
+}
+
+func TestListHabits_PropagatesRepositoryErrors(t *testing.T) {
+	habitRepo, taskRepo := new(MockHabitRepository), new(MockTaskRepository)
+	uc := NewHabitUsecase(habitRepo, taskRepo)
+	ctx := context.Background()
+	userID := uuid.New()
+
+	taskRepo.On("ListRecurring", ctx, userID).Return([]*domain.Task{habitFixture(userID)}, nil)
+	habitRepo.On("CompletedDates", ctx, userID).Return(nil, domain.ErrInternal)
+
+	_, err := uc.ListHabits(ctx, userID)
+	assert.ErrorIs(t, err, domain.ErrInternal)
+}
+
+func TestGetHabitProgress_ThirtyDayWindowIncludesToday(t *testing.T) {
+	habitRepo, taskRepo := new(MockHabitRepository), new(MockTaskRepository)
+	uc := NewHabitUsecase(habitRepo, taskRepo)
+	ctx := context.Background()
+	userID := uuid.New()
+	habit := habitFixture(userID)
+	today := domain.Today(ctx)
+
+	var dates []time.Time
+	for i := 30; i >= 0; i-- { // 31 days: today-30 .. today
+		dates = append(dates, today.AddDate(0, 0, -i))
+	}
+	taskRepo.On("ListRecurring", ctx, userID).Return([]*domain.Task{habit}, nil)
+	habitRepo.On("CompletedDates", ctx, userID).Return(map[uuid.UUID][]time.Time{habit.ID: dates}, nil)
+
+	progress, err := uc.GetHabitProgress(ctx, userID)
+
+	assert.NoError(t, err)
+	assert.Equal(t, 30, progress[0].CompletedDays, "today-30 is outside the 30-day window")
+	assert.Equal(t, 30, progress[0].TotalDays)
+	assert.Equal(t, 100.0, progress[0].CompletionRate)
+	assert.Equal(t, 31, progress[0].CurrentStreak)
+}
+
+func TestDeleteHabit_RejectsOneOffTasks(t *testing.T) {
+	habitRepo, taskRepo := new(MockHabitRepository), new(MockTaskRepository)
+	uc := NewHabitUsecase(habitRepo, taskRepo)
+	ctx := context.Background()
+	userID, taskID := uuid.New(), uuid.New()
+	taskRepo.On("GetByID", ctx, taskID, userID).Return(&domain.Task{ID: taskID, IsRecurring: false}, nil)
+
+	err := uc.DeleteHabit(ctx, userID, taskID)
+
+	assert.ErrorIs(t, err, domain.ErrHabitNotFound)
+	taskRepo.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything)
 }
 
 func TestDailyCheckin_Validation(t *testing.T) {

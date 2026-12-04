@@ -3,8 +3,9 @@ package usecase
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/flowstate/backend/internal/domain"
@@ -14,7 +15,6 @@ import (
 // CreateHabitInput represents payload for creating a recurring task habit.
 type CreateHabitInput struct {
 	UserID         uuid.UUID           `json:"user_id"`
-	ProjectID      *uuid.UUID          `json:"project_id"`
 	Title          string              `json:"title"`
 	Description    string              `json:"description"`
 	Priority       domain.TaskPriority `json:"priority"`
@@ -49,6 +49,7 @@ func NewHabitUsecase(habitRepo domain.HabitRepository, taskRepo domain.TaskRepos
 }
 
 func (u *habitUsecase) CreateHabit(ctx context.Context, in CreateHabitInput) (*domain.Task, error) {
+	in.Title = strings.TrimSpace(in.Title)
 	if in.Title == "" {
 		return nil, domain.ErrInvalidInput
 	}
@@ -67,7 +68,6 @@ func (u *habitUsecase) CreateHabit(ctx context.Context, in CreateHabitInput) (*d
 
 	task := &domain.Task{
 		UserID:         in.UserID,
-		ProjectID:      in.ProjectID,
 		Title:          in.Title,
 		Description:    in.Description,
 		Priority:       priority,
@@ -88,50 +88,32 @@ func (u *habitUsecase) ListHabits(ctx context.Context, userID uuid.UUID) ([]*dom
 	if err != nil {
 		return nil, err
 	}
-
-	today := time.Now().UTC()
-	normalizedToday := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.UTC)
-	startWindow := normalizedToday.AddDate(0, 0, -6)
-
-	streaksInRange, _ := u.habitRepo.ListStreaksInRange(ctx, userID, startWindow, normalizedToday)
-	streakMap := make(map[string]*domain.HabitStreak)
-	for _, s := range streaksInRange {
-		key := fmt.Sprintf("%s_%s", s.TaskID.String(), s.StreakDate.Format("2006-01-02"))
-		streakMap[key] = s
+	completed, err := u.habitRepo.CompletedDates(ctx, userID)
+	if err != nil {
+		return nil, err
 	}
 
+	today := domain.Today(ctx)
 	for _, h := range habits {
-		todayKey := fmt.Sprintf("%s_%s", h.ID.String(), normalizedToday.Format("2006-01-02"))
-		if todayStreak, ok := streakMap[todayKey]; ok && todayStreak.CompletedToday {
-			h.CheckedToday = true
-			h.CurrentStreak = todayStreak.CurrentStreak
-			h.LongestStreak = todayStreak.LongestStreak
-		} else {
-			latest, _ := u.habitRepo.GetLatestStreak(ctx, userID, h.ID)
-			if latest != nil {
-				h.LongestStreak = latest.LongestStreak
-				yesterdayKey := fmt.Sprintf("%s_%s", h.ID.String(), normalizedToday.AddDate(0, 0, -1).Format("2006-01-02"))
-				if yStreak, yOk := streakMap[yesterdayKey]; yOk && yStreak.CompletedToday {
-					h.CurrentStreak = yStreak.CurrentStreak
-				}
-			}
-		}
+		dates := completed[h.ID]
+		h.CurrentStreak, h.LongestStreak = domain.ComputeStreaks(dates, today)
 
+		done := make(map[time.Time]bool, len(dates))
+		for _, d := range dates {
+			done[d] = true
+		}
+		h.CheckedToday = done[today]
 		h.CompletedDays7D = make([]bool, 7)
-		for d := 0; d < 7; d++ {
-			dayDate := normalizedToday.AddDate(0, 0, d-6)
-			k := fmt.Sprintf("%s_%s", h.ID.String(), dayDate.Format("2006-01-02"))
-			if s, ok := streakMap[k]; ok && s.CompletedToday {
-				h.CompletedDays7D[d] = true
-			}
+		for i := range h.CompletedDays7D {
+			h.CompletedDays7D[i] = done[today.AddDate(0, 0, i-6)]
 		}
 	}
-
 	return habits, nil
 }
 
+// CheckinHabit toggles whether the habit was done on the given date (today when zero)
+// and returns the resulting streak, recomputed from the full completion history.
 func (u *habitUsecase) CheckinHabit(ctx context.Context, userID uuid.UUID, taskID uuid.UUID, checkinDate time.Time) (*domain.HabitStreak, error) {
-	// 1. Verify task belongs to user and is a habit (recurring)
 	task, err := u.taskRepo.GetByID(ctx, taskID, userID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
@@ -143,60 +125,48 @@ func (u *habitUsecase) CheckinHabit(ctx context.Context, userID uuid.UUID, taskI
 		return nil, domain.ErrHabitNotFound
 	}
 
-	// Normalize date to YYYY-MM-DD
-	normalizedDate := time.Date(checkinDate.Year(), checkinDate.Month(), checkinDate.Day(), 0, 0, 0, 0, time.UTC)
-
-	// 2. Check if already checked in today -> Toggle behavior
-	existingToday, err := u.habitRepo.GetStreakByDate(ctx, userID, taskID, normalizedDate)
-	if err == nil && existingToday != nil && existingToday.CompletedToday {
-		existingToday.CompletedToday = false
-		existingToday.CurrentStreak = int(math.Max(0, float64(existingToday.CurrentStreak-1)))
-		if err := u.habitRepo.UpsertStreak(ctx, existingToday); err != nil {
-			return nil, err
-		}
-		existingToday.TaskTitle = task.Title
-		return existingToday, nil
+	today := domain.Today(ctx)
+	date := today
+	if !checkinDate.IsZero() {
+		date = domain.DateOf(checkinDate)
+	}
+	if date.After(today) {
+		return nil, domain.ErrInvalidInput
 	}
 
-	// 3. Consistency Streak Calculation Logic
-	yesterdayDate := normalizedDate.AddDate(0, 0, -1)
-	yesterdayStreak, _ := u.habitRepo.GetStreakByDate(ctx, userID, taskID, yesterdayDate)
-
-	currentStreak := 1
-	longestStreak := 1
-
-	// Check if yesterday was completed
-	if yesterdayStreak != nil && yesterdayStreak.CompletedToday {
-		currentStreak = yesterdayStreak.CurrentStreak + 1
-		longestStreak = yesterdayStreak.LongestStreak
-	} else {
-		// Yesterday was not completed: streak was broken, resets to 1
-		// Retain historical longest streak from latest previous record if available
-		latestRecord, err := u.habitRepo.GetLatestStreak(ctx, userID, taskID)
-		if err == nil && latestRecord != nil {
-			longestStreak = latestRecord.LongestStreak
-		}
-	}
-
-	if currentStreak > longestStreak {
-		longestStreak = currentStreak
-	}
-
-	streakRecord := &domain.HabitStreak{
-		UserID:         userID,
-		TaskID:         taskID,
-		StreakDate:     normalizedDate,
-		CurrentStreak:  currentStreak,
-		LongestStreak:  longestStreak,
-		CompletedToday: true,
-	}
-
-	if err := u.habitRepo.UpsertStreak(ctx, streakRecord); err != nil {
+	completed, err := u.habitRepo.CompletedDates(ctx, userID)
+	if err != nil {
 		return nil, err
 	}
+	dates := completed[taskID]
+	wasDone := false
+	kept := make([]time.Time, 0, len(dates)+1)
+	for _, d := range dates {
+		if d.Equal(date) {
+			wasDone = true
+			continue
+		}
+		kept = append(kept, d)
+	}
+	if !wasDone {
+		kept = append(kept, date)
+		sort.Slice(kept, func(i, j int) bool { return kept[i].Before(kept[j]) })
+	}
 
-	streakRecord.TaskTitle = task.Title
-	return streakRecord, nil
+	current, longest := domain.ComputeStreaks(kept, today)
+	record := &domain.HabitStreak{
+		UserID:         userID,
+		TaskID:         taskID,
+		StreakDate:     date,
+		CurrentStreak:  current,
+		LongestStreak:  longest,
+		CompletedToday: !wasDone,
+	}
+	if err := u.habitRepo.UpsertStreak(ctx, record); err != nil {
+		return nil, err
+	}
+	record.TaskTitle = task.Title
+	return record, nil
 }
 
 func (u *habitUsecase) GetStreakHistory(ctx context.Context, userID uuid.UUID, taskID uuid.UUID, limit int) ([]*domain.HabitStreak, error) {
@@ -206,58 +176,42 @@ func (u *habitUsecase) GetStreakHistory(ctx context.Context, userID uuid.UUID, t
 	return u.habitRepo.ListStreaksByTask(ctx, userID, taskID, limit)
 }
 
+// progressWindowDays is the window GetHabitProgress reports on, including today.
+const progressWindowDays = 30
+
 func (u *habitUsecase) GetHabitProgress(ctx context.Context, userID uuid.UUID) ([]*domain.HabitProgress, error) {
 	habits, err := u.taskRepo.ListRecurring(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-
-	today := time.Now().UTC()
-	startWindow := today.AddDate(0, 0, -30)
-
-	streaksInRange, err := u.habitRepo.ListStreaksInRange(ctx, userID, startWindow, today)
+	completed, err := u.habitRepo.CompletedDates(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
 
-	// Map completed counts and latest streak per task ID
-	completedCounts := make(map[uuid.UUID]int)
-	latestStreaks := make(map[uuid.UUID]*domain.HabitStreak)
-
-	for _, s := range streaksInRange {
-		if s.CompletedToday {
-			completedCounts[s.TaskID]++
-		}
-		if existing, ok := latestStreaks[s.TaskID]; !ok || s.StreakDate.After(existing.StreakDate) {
-			latestStreaks[s.TaskID] = s
-		}
-	}
+	today := domain.Today(ctx)
+	windowStart := today.AddDate(0, 0, -(progressWindowDays - 1))
 
 	progressList := make([]*domain.HabitProgress, 0, len(habits))
 	for _, h := range habits {
-		completed := completedCounts[h.ID]
-		latest := latestStreaks[h.ID]
-
-		currStreak := 0
-		longStreak := 0
-		if latest != nil {
-			currStreak = latest.CurrentStreak
-			longStreak = latest.LongestStreak
+		dates := completed[h.ID]
+		inWindow := 0
+		for _, d := range dates {
+			if !d.Before(windowStart) && !d.After(today) {
+				inWindow++
+			}
 		}
-
-		rate := math.Round((float64(completed)/30.0*100.0)*10) / 10
-
+		current, longest := domain.ComputeStreaks(dates, today)
 		progressList = append(progressList, &domain.HabitProgress{
 			TaskID:         h.ID,
 			Title:          h.Title,
-			CompletedDays:  completed,
-			TotalDays:      30,
-			CompletionRate: rate,
-			CurrentStreak:  currStreak,
-			LongestStreak:  longStreak,
+			CompletedDays:  inWindow,
+			TotalDays:      progressWindowDays,
+			CompletionRate: math.Round(float64(inWindow)/progressWindowDays*1000) / 10,
+			CurrentStreak:  current,
+			LongestStreak:  longest,
 		})
 	}
-
 	return progressList, nil
 }
 
@@ -265,7 +219,7 @@ func (u *habitUsecase) CreateDailyCheckin(ctx context.Context, userID uuid.UUID,
 	if energyLevel < 1 || energyLevel > 5 {
 		return nil, domain.ErrInvalidInput
 	}
-	normalizedDate := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, time.UTC)
+	normalizedDate := domain.DateOf(date)
 
 	checkin := &domain.DailyCheckin{
 		UserID:         userID,
@@ -286,7 +240,7 @@ func (u *habitUsecase) CreateDailyCheckin(ctx context.Context, userID uuid.UUID,
 }
 
 func (u *habitUsecase) GetDailyCheckin(ctx context.Context, userID uuid.UUID, date time.Time) (*domain.DailyCheckin, error) {
-	normalizedDate := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, time.UTC)
+	normalizedDate := domain.DateOf(date)
 	checkin, err := u.habitRepo.GetDailyCheckinByDate(ctx, userID, normalizedDate)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
@@ -305,6 +259,15 @@ func (u *habitUsecase) ListDailyCheckins(ctx context.Context, userID uuid.UUID, 
 }
 
 func (u *habitUsecase) DeleteHabit(ctx context.Context, userID uuid.UUID, taskID uuid.UUID) error {
+	task, err := u.taskRepo.GetByID(ctx, taskID, userID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.ErrHabitNotFound
+		}
+		return err
+	}
+	if !task.IsRecurring {
+		return domain.ErrHabitNotFound
+	}
 	return u.taskRepo.Delete(ctx, taskID, userID)
 }
-

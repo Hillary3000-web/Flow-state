@@ -131,7 +131,7 @@ func (r *focusRepository) ListByUserID(ctx context.Context, userID uuid.UUID, li
 }
 
 func (r *focusRepository) GetCompletedDates(ctx context.Context, userID uuid.UUID) ([]time.Time, error) {
-	dates, err := r.q.GetCompletedFocusSessionDates(ctx, userID)
+	dates, err := r.q.GetCompletedFocusSessionDates(ctx, db.GetCompletedFocusSessionDatesParams{UserID: userID, Tz: domain.LocationFrom(ctx).String()})
 	if err != nil {
 		return nil, mapDBError(err)
 	}
@@ -145,4 +145,16 @@ func (r *focusRepository) GetStats(ctx context.Context, userID uuid.UUID, since 
 	}
 	totalMinutes := row.TotalDurationSeconds / 60
 	return row.SessionCount, totalMinutes, nil
+}
+
+func (r *focusRepository) MinutesPerDay(ctx context.Context, userID uuid.UUID, since time.Time) (map[string]int, error) {
+	rows, err := r.q.GetDailyFocusSeconds(ctx, db.GetDailyFocusSecondsParams{UserID: userID, Since: since, Tz: domain.LocationFrom(ctx).String()})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	result := make(map[string]int, len(rows))
+	for _, row := range rows {
+		result[row.Day.Format("2006-01-02")] = int(row.TotalSeconds / 60)
+	}
+	return result, nil
 }

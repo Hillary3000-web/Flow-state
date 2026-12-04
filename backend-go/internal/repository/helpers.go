@@ -25,7 +25,13 @@ func mapDBError(err error) error {
 			return domain.ErrConflict
 		case "23503": // foreign_key_violation
 			return domain.ErrInvalidInput
-		case "23514": // check_violation
+		case "23514", // check_violation
+			"23502", // not_null_violation
+			"22001", // string_data_right_truncation (value too long for column)
+			"22003", // numeric_value_out_of_range
+			"22007", // invalid_datetime_format
+			"22008", // datetime_field_overflow
+			"22P02": // invalid_text_representation
 			return domain.ErrInvalidInput
 		}
 	}
@@ -55,41 +61,6 @@ func mapDBUserToDomain(u *db.User) *domain.User {
 	}
 }
 
-func mapDBGoalToDomain(g *db.Goal) *domain.Goal {
-	if g == nil {
-		return nil
-	}
-	return &domain.Goal{
-		ID:          g.ID,
-		UserID:      g.UserID,
-		Title:       g.Title,
-		Description: g.Description,
-		Status:      domain.GoalStatus(g.Status),
-		TargetDate:  g.TargetDate,
-		ProgressPct: int(g.ProgressPct),
-		CreatedAt:   g.CreatedAt,
-		UpdatedAt:   g.UpdatedAt,
-	}
-}
-
-func mapDBProjectToDomain(p *db.Project) *domain.Project {
-	if p == nil {
-		return nil
-	}
-	return &domain.Project{
-		ID:          p.ID,
-		GoalID:      p.GoalID,
-		UserID:      p.UserID,
-		Title:       p.Title,
-		Description: p.Description,
-		Status:      domain.GoalStatus(p.Status),
-		Color:       p.Color,
-		SortOrder:   int(p.SortOrder),
-		CreatedAt:   p.CreatedAt,
-		UpdatedAt:   p.UpdatedAt,
-	}
-}
-
 func mapDBTaskToDomain(t *db.Task) *domain.Task {
 	if t == nil {
 		return nil
@@ -107,7 +78,6 @@ func mapDBTaskToDomain(t *db.Task) *domain.Task {
 	return &domain.Task{
 		ID:               t.ID,
 		UserID:           t.UserID,
-		ProjectID:        t.ProjectID,
 		Title:            t.Title,
 		Description:      t.Description,
 		Priority:         domain.TaskPriority(t.Priority),
@@ -122,35 +92,6 @@ func mapDBTaskToDomain(t *db.Task) *domain.Task {
 		CompletedAt:      t.CompletedAt,
 		CreatedAt:        t.CreatedAt,
 		UpdatedAt:        t.UpdatedAt,
-	}
-}
-
-func mapDBSubtaskToDomain(s *db.Subtask) *domain.Subtask {
-	if s == nil {
-		return nil
-	}
-	return &domain.Subtask{
-		ID:          s.ID,
-		TaskID:      s.TaskID,
-		Title:       s.Title,
-		IsCompleted: s.IsCompleted,
-		SortOrder:   int(s.SortOrder),
-		CreatedAt:   s.CreatedAt,
-		UpdatedAt:   s.UpdatedAt,
-	}
-}
-
-func mapDBTagToDomain(t *db.Tag) *domain.Tag {
-	if t == nil {
-		return nil
-	}
-	return &domain.Tag{
-		ID:        t.ID,
-		UserID:    t.UserID,
-		Name:      t.Name,
-		Color:     t.Color,
-		CreatedAt: t.CreatedAt,
-		UpdatedAt: t.UpdatedAt,
 	}
 }
 
@@ -209,46 +150,5 @@ func mapDBFocusSessionToDomain(f *db.FocusSession) *domain.FocusSession {
 		IsCompleted:     f.IsCompleted,
 		CreatedAt:       f.CreatedAt,
 		UpdatedAt:       f.UpdatedAt,
-	}
-}
-
-func mapDBTimeBlockToDomain(t *db.TimeBlock) *domain.TimeBlock {
-	if t == nil {
-		return nil
-	}
-	return &domain.TimeBlock{
-		ID:          t.ID,
-		UserID:      t.UserID,
-		TaskID:      t.TaskID,
-		Title:       t.Title,
-		BlockDate:   t.BlockDate,
-		StartTime:   t.StartTime,
-		EndTime:     t.EndTime,
-		BlockType:   domain.BlockType(t.BlockType),
-		IsCompleted: t.IsCompleted,
-		SortOrder:   int(t.SortOrder),
-		CreatedAt:   t.CreatedAt,
-		UpdatedAt:   t.UpdatedAt,
-	}
-}
-
-func mapDBNotificationToDomain(n *db.Notification) *domain.Notification {
-	if n == nil {
-		return nil
-	}
-	meta := n.Metadata
-	if len(meta) == 0 {
-		meta = []byte("{}")
-	}
-	return &domain.Notification{
-		ID:        n.ID,
-		UserID:    n.UserID,
-		Type:      domain.NotificationType(n.Type),
-		Title:     n.Title,
-		Message:   n.Message,
-		IsRead:    n.IsRead,
-		Metadata:  json.RawMessage(meta),
-		CreatedAt: n.CreatedAt,
-		UpdatedAt: n.UpdatedAt,
 	}
 }

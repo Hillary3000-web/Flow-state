@@ -1,253 +1,168 @@
-import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import SEO from '../components/SEO';
-import {
-    FiCheckCircle, FiTarget, FiClock, FiBarChart2,
-    FiMessageSquare, FiZap, FiArrowRight
-} from 'react-icons/fi';
-import './LandingPage.css';
+import { Helmet } from 'react-helmet-async';
+import { LuArrowRight, LuChartColumn, LuListChecks, LuRepeat, LuTimer } from 'react-icons/lu';
+import { Logo } from '../components/ui';
 
-function StarField() {
-    const canvasRef = useRef(null);
-
-    useEffect(() => {
-        const canvas = canvasRef.current;
-        const ctx = canvas.getContext('2d');
-        let animationId;
-        let stars = [];
-
-        function resize() {
-            canvas.width = window.innerWidth;
-            canvas.height = window.innerHeight;
-        }
-
-        function createStars() {
-            stars = [];
-            const count = Math.floor((canvas.width * canvas.height) / 3000);
-            for (let i = 0; i < count; i++) {
-                stars.push({
-                    x: Math.random() * canvas.width,
-                    y: Math.random() * canvas.height,
-                    size: Math.random() * 2 + 0.5,
-                    speed: Math.random() * 0.5 + 0.1,
-                    opacity: Math.random() * 0.8 + 0.2,
-                    twinkleSpeed: Math.random() * 0.02 + 0.005,
-                    twinklePhase: Math.random() * Math.PI * 2,
-                });
-            }
-        }
-
-        function animate() {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-            stars.forEach((star) => {
-                star.y -= star.speed;
-                star.twinklePhase += star.twinkleSpeed;
-
-                if (star.y < -5) {
-                    star.y = canvas.height + 5;
-                    star.x = Math.random() * canvas.width;
-                }
-
-                const twinkle = (Math.sin(star.twinklePhase) + 1) / 2;
-                const alpha = star.opacity * (0.4 + twinkle * 0.6);
-
-                ctx.beginPath();
-                ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
-                ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
-                ctx.fill();
-
-                // Add a subtle glow to bigger stars
-                if (star.size > 1.3) {
-                    ctx.beginPath();
-                    ctx.arc(star.x, star.y, star.size * 3, 0, Math.PI * 2);
-                    ctx.fillStyle = `rgba(139, 92, 246, ${alpha * 0.15})`;
-                    ctx.fill();
-                }
-            });
-
-            animationId = requestAnimationFrame(animate);
-        }
-
-        resize();
-        createStars();
-        animate();
-
-        window.addEventListener('resize', () => {
-            resize();
-            createStars();
-        });
-
-        return () => {
-            cancelAnimationFrame(animationId);
-            window.removeEventListener('resize', resize);
-        };
-    }, []);
-
-    return <canvas ref={canvasRef} className="star-canvas" />;
-}
-
-const features = [
-    { icon: FiCheckCircle, title: 'Smart Tasks', desc: 'Priority levels, energy tagging, and quick capture with ⌘K' },
-    { icon: FiClock, title: 'Focus Mode', desc: 'Pomodoro timer with distraction logging and session stats' },
-    { icon: FiTarget, title: 'Goal Tracking', desc: 'Set objectives, track progress, and link projects' },
-    { icon: FiBarChart2, title: 'Analytics', desc: 'Trends, burn-down charts, and productivity insights' },
-    { icon: FiMessageSquare, title: 'AI Assistant', desc: 'Groq-powered chatbot for personalized productivity advice' },
-    { icon: FiZap, title: 'Time Blocking', desc: 'Visual daily schedule with deep work and break blocks' },
+const FEATURES = [
+  {
+    icon: LuListChecks,
+    title: 'Tasks',
+    body: 'Capture anything in a second with Ctrl K. Today shows what’s overdue and due next, so you always know what to do now.',
+  },
+  {
+    icon: LuRepeat,
+    title: 'Habits',
+    body: 'Check off daily habits and watch your streaks grow. A simple 7-day view keeps you honest.',
+  },
+  {
+    icon: LuTimer,
+    title: 'Focus',
+    body: 'Run timed focus sessions. Every minute counts toward your daily total and focus streak.',
+  },
+  {
+    icon: LuChartColumn,
+    title: 'Analytics',
+    body: 'See tasks completed and time focused per day over the last week, month, or quarter.',
+  },
 ];
 
-export default function LandingPage() {
-    return (
-        <div className="landing-page">
-            <SEO
-                title="Execute with Consistency"
-                description="FlowState is the all-in-one productivity platform for students and founders. Combine tasks, habits, and focus timers to build a better workflow."
-                keywords="productivity, tasks, focus timer, pomodoro, habits, flow state, daily planner"
-            />
-            <StarField />
+/** Static illustration of the Today screen, built from the app's own styles. */
+function ProductPreview() {
+  const tasks = [
+    { title: 'Finish the quarterly report', meta: 'Today', done: false },
+    { title: 'Reply to design review comments', meta: 'Tomorrow', done: false },
+    { title: 'Book dentist appointment', meta: 'Fri', done: true },
+  ];
+  const habits = [
+    { title: 'Read 20 minutes', streak: 12, done: true },
+    { title: 'Walk 8,000 steps', streak: 5, done: false },
+  ];
+  const Box = ({ done }) => (
+    <span
+      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+        done ? 'border-brand bg-brand' : 'border-line-strong'
+      }`}
+    >
+      {done && (
+        <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="white" strokeWidth="2.5">
+          <path d="M3.5 8.5l3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </span>
+  );
 
-            {/* ─── Navbar ─── */}
-            <motion.nav
-                className="landing-nav"
-                initial={{ y: -30, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ duration: 0.6 }}
-            >
-                <div className="landing-nav-inner">
-                    <div className="landing-logo">
-                        <div className="landing-logo-icon">⚡</div>
-                        <span>FlowState</span>
-                    </div>
-                    <div className="landing-nav-buttons">
-                        <Link to="/login" className="landing-btn-ghost">Log in</Link>
-                        <Link to="/register" className="landing-btn-primary">
-                            Get Started <FiArrowRight size={16} />
-                        </Link>
-                    </div>
-                </div>
-            </motion.nav>
-
-            {/* ─── Hero Section ─── */}
-            <section className="landing-hero">
-                <motion.div
-                    className="landing-hero-content"
-                    initial={{ y: 40, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    transition={{ duration: 0.8, delay: 0.2 }}
-                >
-                    <div className="landing-badge">
-                        <FiZap size={14} />
-                        <span>Productivity, Reimagined</span>
-                    </div>
-
-                    <h1 className="landing-title">
-                        Execute with <br />
-                        <span className="landing-title-accent">Consistency</span>
-                    </h1>
-
-                    <p className="landing-subtitle">
-                        The all-in-one productivity platform that combines smart tasks, focus sessions,
-                        goal tracking, analytics, and an AI assistant — designed for students, developers,
-                        and founders who want to build habits that stick.
-                    </p>
-
-                    <div className="landing-hero-cta">
-                        <Link to="/register" className="landing-cta-primary">
-                            Start for Free
-                            <FiArrowRight size={18} />
-                        </Link>
-                        <Link to="/login" className="landing-cta-secondary">
-                            I have an account
-                        </Link>
-                    </div>
-
-                    <div className="landing-stats">
-                        <div className="landing-stat">
-                            <span className="landing-stat-number">6+</span>
-                            <span className="landing-stat-label">Core Features</span>
-                        </div>
-                        <div className="landing-stat-divider" />
-                        <div className="landing-stat">
-                            <span className="landing-stat-number">AI</span>
-                            <span className="landing-stat-label">Powered</span>
-                        </div>
-                        <div className="landing-stat-divider" />
-                        <div className="landing-stat">
-                            <span className="landing-stat-number">100%</span>
-                            <span className="landing-stat-label">Free</span>
-                        </div>
-                    </div>
-
-                </motion.div>
-
-                {/* Floating orbs */}
-                <div className="landing-orb landing-orb-1" />
-                <div className="landing-orb landing-orb-2" />
-                <div className="landing-orb landing-orb-3" />
-            </section>
-
-            {/* ─── Features Section ─── */}
-            <section className="landing-features">
-                <motion.div
-                    className="landing-features-header"
-                    initial={{ y: 30, opacity: 0 }}
-                    whileInView={{ y: 0, opacity: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ duration: 0.6 }}
-                >
-                    <h2>Everything you need to <span className="landing-title-accent">stay focused</span></h2>
-                    <p>A complete toolkit designed to help you plan, execute, and reflect on your work.</p>
-                </motion.div>
-
-                <div className="landing-features-grid">
-                    {features.map((feature, i) => (
-                        <motion.div
-                            key={feature.title}
-                            className="landing-feature-card"
-                            initial={{ y: 30, opacity: 0 }}
-                            whileInView={{ y: 0, opacity: 1 }}
-                            viewport={{ once: true }}
-                            transition={{ duration: 0.5, delay: i * 0.1 }}
-                        >
-                            <div className="landing-feature-icon">
-                                <feature.icon size={24} />
-                            </div>
-                            <h3>{feature.title}</h3>
-                            <p>{feature.desc}</p>
-                        </motion.div>
-                    ))}
-                </div>
-            </section>
-
-            {/* ─── CTA Section ─── */}
-            <section className="landing-cta-section">
-                <motion.div
-                    className="landing-cta-card"
-                    initial={{ y: 30, opacity: 0 }}
-                    whileInView={{ y: 0, opacity: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ duration: 0.6 }}
-                >
-                    <h2>Ready to level up your productivity?</h2>
-                    <p>Join FlowState and start building habits that stick. No credit card required.</p>
-                    <Link to="/register" className="landing-cta-primary">
-                        Get Started for Free
-                        <FiArrowRight size={18} />
-                    </Link>
-                </motion.div>
-            </section>
-
-            {/* ─── Footer ─── */}
-            <footer className="landing-footer">
-                <div className="landing-footer-inner">
-                    <div className="landing-logo">
-                        <div className="landing-logo-icon">⚡</div>
-                        <span>FlowState</span>
-                    </div>
-                    <p>Built with ❤️ for productivity enthusiasts</p>
-                </div>
-            </footer>
+  return (
+    <div aria-hidden="true" className="rounded-2xl border border-line bg-subtle p-2 shadow-sm">
+      <div className="grid gap-2 rounded-xl border border-line bg-canvas p-4 sm:grid-cols-5">
+        <div className="rounded-lg border border-line bg-surface sm:col-span-3">
+          <p className="border-b border-line px-4 py-3 text-xs font-semibold text-fg">Up next</p>
+          {tasks.map((t) => (
+            <div key={t.title} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-0">
+              <Box done={t.done} />
+              <span className={`flex-1 truncate text-xs ${t.done ? 'text-dim line-through' : 'text-fg'}`}>{t.title}</span>
+              <span className="text-[11px] text-muted">{t.meta}</span>
+            </div>
+          ))}
         </div>
-    );
+        <div className="rounded-lg border border-line bg-surface sm:col-span-2">
+          <p className="border-b border-line px-4 py-3 text-xs font-semibold text-fg">Habits</p>
+          {habits.map((h) => (
+            <div key={h.title} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-0">
+              <Box done={h.done} />
+              <span className="flex-1 truncate text-xs text-fg">{h.title}</span>
+              <span className="text-[11px] text-muted">{h.streak}d</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function LandingPage() {
+  return (
+    <div className="min-h-dvh bg-canvas">
+      <Helmet>
+        <title>FlowState · Tasks, habits and focus in one place</title>
+        <meta
+          name="description"
+          content="FlowState brings your tasks, daily habits and focus sessions into one calm, simple app."
+        />
+      </Helmet>
+
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+          <Logo />
+          <nav className="flex items-center gap-2">
+            <Link to="/login" className="rounded-lg px-3 py-2 text-sm font-medium text-fg-2 hover:bg-hover hover:text-fg">
+              Sign in
+            </Link>
+            <Link
+              to="/register"
+              className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-hover"
+            >
+              Get started
+            </Link>
+          </nav>
+        </div>
+      </header>
+
+      <main>
+        <section className="mx-auto max-w-6xl px-4 pt-16 pb-20 sm:px-6 md:pt-24">
+          <div className="mx-auto max-w-2xl text-center">
+            <h1 className="text-4xl font-semibold tracking-tight text-fg sm:text-5xl">
+              Do the work that matters, every day.
+            </h1>
+            <p className="mt-5 text-lg text-muted">
+              FlowState brings your tasks, daily habits and focus sessions into one calm, simple app, so you
+              spend less time planning and more time doing.
+            </p>
+            <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+              <Link
+                to="/register"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-brand px-5 text-[15px] font-medium text-on-brand hover:bg-brand-hover"
+              >
+                Create a free account <LuArrowRight size={16} />
+              </Link>
+              <Link
+                to="/login"
+                className="inline-flex h-11 items-center justify-center rounded-lg border border-line-strong bg-surface px-5 text-[15px] font-medium text-fg hover:bg-hover"
+              >
+                Sign in
+              </Link>
+            </div>
+          </div>
+
+          <div className="mx-auto mt-16 max-w-4xl">
+            <ProductPreview />
+          </div>
+        </section>
+
+        <section className="border-t border-line bg-surface">
+          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+            <h2 className="text-2xl font-semibold tracking-tight text-fg">Everything you need. Nothing you don’t.</h2>
+            <p className="mt-2 max-w-xl text-muted">Four tools that work together, built for daily use.</p>
+            <div className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+              {FEATURES.map(({ icon: Icon, title, body }) => (
+                <div key={title}>
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-subtle text-brand-text">
+                    <Icon size={18} />
+                  </div>
+                  <h3 className="mt-4 text-[15px] font-semibold text-fg">{title}</h3>
+                  <p className="mt-1.5 text-sm text-muted">{body}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t border-line">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-8 text-sm text-muted sm:flex-row sm:px-6">
+          <Logo className="text-sm" />
+          <p>Designed and built by Hillary Chukwuma Prince</p>
+        </div>
+      </footer>
+    </div>
+  );
 }

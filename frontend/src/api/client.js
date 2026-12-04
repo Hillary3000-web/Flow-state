@@ -1,64 +1,75 @@
 import axios from 'axios';
+import { browserTimeZone } from '../lib/timezone';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8080';
-const normalizedBase = API_BASE.endsWith('/api/v1')
-    ? API_BASE
-    : API_BASE.endsWith('/api')
-        ? `${API_BASE}/v1`
-        : `${API_BASE}/api/v1`;
+const API_ROOT = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '');
+const baseURL = API_ROOT.endsWith('/api/v1') ? API_ROOT : `${API_ROOT}/api/v1`;
 
 const client = axios.create({
-    baseURL: normalizedBase,
-    headers: { 'Content-Type': 'application/json' },
+  baseURL,
+  headers: { 'Content-Type': 'application/json' },
+  timeout: 60_000, // the free-tier host can take up to a minute to wake
 });
 
 client.interceptors.request.use((config) => {
-    if (config.url && config.url.length > 1 && config.url.endsWith('/')) {
-        config.url = config.url.replace(/\/+$/, '');
-    }
-    const token = localStorage.getItem('access_token');
-    if (token) config.headers.Authorization = `Bearer ${token}`;
-    return config;
+  const token = localStorage.getItem('access_token');
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  config.headers['X-Timezone'] = browserTimeZone();
+  return config;
 });
 
+/** Fired when the session can't be refreshed; the auth store listens and signs out. */
+export const SESSION_EXPIRED_EVENT = 'flowstate:session-expired';
+
+function signOut() {
+  localStorage.removeItem('access_token');
+  localStorage.removeItem('refresh_token');
+  window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+}
+
+// One in-flight refresh shared by every request that hit a 401 at the same time.
+let refreshing = null;
+
+function refreshAccessToken() {
+  const refresh = localStorage.getItem('refresh_token');
+  if (!refresh) return Promise.reject(new Error('No refresh token'));
+  refreshing ??= axios
+    .post(`${baseURL}/auth/refresh`, { refresh_token: refresh })
+    .then(({ data }) => {
+      const tokens = data?.data?.tokens ?? data?.data ?? {};
+      const access = tokens.access_token || tokens.access;
+      if (!access) throw new Error('Refresh returned no access token');
+      localStorage.setItem('access_token', access);
+      if (tokens.refresh_token) localStorage.setItem('refresh_token', tokens.refresh_token);
+      return access;
+    })
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
 
 client.interceptors.response.use(
-    (response) => response,
-    async (error) => {
-        const originalRequest = error.config;
+  (response) => response,
+  async (error) => {
+    const original = error.config;
+    const isAuthCall = original?.url?.startsWith('/auth/login') || original?.url?.startsWith('/auth/register');
 
-        if (error.response?.status === 401 && !originalRequest._retry) {
-            originalRequest._retry = true;
-            try {
-                const refresh = localStorage.getItem('refresh_token');
-                if (refresh) {
-                    // Go backend: POST /api/v1/auth/refresh with { refresh_token } or { refresh }
-                    const { data } = await axios.post(`${normalizedBase}/auth/refresh`, { refresh_token: refresh, refresh });
-                    const goData = data?.data || data;
-                    const tokens = goData?.tokens || goData;
-                    const newAccess = tokens?.access_token || tokens?.access || '';
-                    if (newAccess) {
-                        localStorage.setItem('access_token', newAccess);
-                        originalRequest.headers.Authorization = `Bearer ${newAccess}`;
-                        return client(originalRequest);
-                    }
-                }
-            } catch {
-                localStorage.removeItem('access_token');
-                localStorage.removeItem('refresh_token');
-                const { default: useAuthStore } = await import('../stores/authStore');
-                useAuthStore.setState({ user: null, isAuthenticated: false, isInitializing: false });
-            }
-        }
-
-        if (error.code === 'ERR_NETWORK') {
-            const networkError = new Error('Unable to connect to server. Check your network or if the server is running.');
-            networkError.response = { data: { detail: networkError.message } };
-            return Promise.reject(networkError);
-        }
-
-        return Promise.reject(error);
+    if (error.response?.status === 401 && original && !original._retry && !isAuthCall) {
+      original._retry = true;
+      try {
+        const access = await refreshAccessToken();
+        original.headers.Authorization = `Bearer ${access}`;
+        return client(original);
+      } catch {
+        signOut();
+      }
     }
+
+    if (!error.response) {
+      error.message = 'Cannot reach the server. Check your connection and try again.';
+    }
+    return Promise.reject(error);
+  },
 );
 
 export default client;

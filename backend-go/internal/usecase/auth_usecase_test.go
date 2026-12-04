@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRegister_Success(t *testing.T) {
@@ -228,4 +230,58 @@ func TestChangePassword_InvalidOldPassword(t *testing.T) {
 
 	assert.ErrorIs(t, err, domain.ErrInvalidPassword)
 	mockRepo.AssertExpectations(t)
+}
+
+func TestRegister_EnforcesPasswordLength(t *testing.T) {
+	uc := NewAuthUsecase(new(MockUserRepository), NewJWTManager("test-secret-key-123456789012345678", time.Minute, time.Hour))
+	for _, pw := range []string{"short", strings.Repeat("x", 73)} {
+		_, err := uc.Register(context.Background(), RegisterInput{Email: "a@b.c", Username: "a", Password: pw})
+		assert.ErrorIs(t, err, domain.ErrPasswordPolicy, "password of %d bytes", len(pw))
+	}
+}
+
+func TestChangePassword_RejectsOverlongPassword(t *testing.T) {
+	repo := new(MockUserRepository)
+	uc := NewAuthUsecase(repo, NewJWTManager("test-secret-key-123456789012345678", time.Minute, time.Hour))
+	ctx := context.Background()
+	userID := uuid.New()
+	hash, _ := HashPassword("OldSecret123")
+	repo.On("GetByID", ctx, userID).Return(&domain.User{ID: userID, PasswordHash: hash}, nil)
+
+	err := uc.ChangePassword(ctx, userID, "OldSecret123", strings.Repeat("y", 100))
+	assert.ErrorIs(t, err, domain.ErrPasswordPolicy)
+	repo.AssertNotCalled(t, "UpdatePassword", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestRefreshToken_RejectsAccessToken(t *testing.T) {
+	jwtMgr := NewJWTManager("test-secret-key-123456789012345678", time.Minute, time.Hour)
+	uc := NewAuthUsecase(new(MockUserRepository), jwtMgr)
+	tokens, _ := jwtMgr.GenerateTokenPair(&domain.User{ID: uuid.New()})
+
+	_, err := uc.RefreshToken(context.Background(), tokens.AccessToken)
+	assert.Error(t, err)
+}
+
+func TestUpdateProfile_ValidatesAndClears(t *testing.T) {
+	repo := new(MockUserRepository)
+	uc := NewAuthUsecase(repo, NewJWTManager("test-secret-key-123456789012345678", time.Minute, time.Hour))
+	ctx := context.Background()
+	userID := uuid.New()
+	repo.On("GetByID", ctx, userID).Return(&domain.User{ID: userID, FullName: "Ada", Timezone: "UTC"}, nil)
+	repo.On("UpdateProfile", ctx, mock.Anything).Return(nil)
+
+	badZone := "Mars/Olympus"
+	_, err := uc.UpdateProfile(ctx, userID, nil, &badZone, nil, nil)
+	assert.ErrorIs(t, err, domain.ErrInvalidInput)
+
+	badTheme := domain.Theme("neon")
+	_, err = uc.UpdateProfile(ctx, userID, nil, nil, &badTheme, nil)
+	assert.ErrorIs(t, err, domain.ErrInvalidInput)
+
+	empty, zone, system := "", "Africa/Lagos", domain.ThemeSystem
+	user, err := uc.UpdateProfile(ctx, userID, &empty, &zone, &system, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "", user.FullName, "an empty name clears it")
+	assert.Equal(t, "Africa/Lagos", user.Timezone)
+	assert.Equal(t, domain.ThemeSystem, user.Theme)
 }

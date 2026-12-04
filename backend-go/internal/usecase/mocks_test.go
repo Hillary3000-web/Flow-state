@@ -131,6 +131,19 @@ func (m *MockTaskRepository) Delete(ctx context.Context, id uuid.UUID, userID uu
 	return args.Error(0)
 }
 
+func (m *MockTaskRepository) CompletedPerDay(ctx context.Context, userID uuid.UUID, since time.Time) (map[string]int, error) {
+	args := m.Called(ctx, userID, since)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(map[string]int), args.Error(1)
+}
+
+func (m *MockTaskRepository) Counts(ctx context.Context, userID uuid.UUID, today time.Time) (domain.TaskCounts, error) {
+	args := m.Called(ctx, userID, today)
+	return args.Get(0).(domain.TaskCounts), args.Error(1)
+}
+
 // MockHabitRepository is a testify mock for domain.HabitRepository.
 type MockHabitRepository struct {
 	mock.Mock
@@ -192,4 +205,12 @@ func (m *MockHabitRepository) ListDailyCheckins(ctx context.Context, userID uuid
 		return nil, args.Error(1)
 	}
 	return args.Get(0).([]*domain.DailyCheckin), args.Error(1)
+}
+
+func (m *MockHabitRepository) CompletedDates(ctx context.Context, userID uuid.UUID) (map[uuid.UUID][]time.Time, error) {
+	args := m.Called(ctx, userID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(map[uuid.UUID][]time.Time), args.Error(1)
 }

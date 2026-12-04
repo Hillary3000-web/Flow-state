@@ -348,13 +348,14 @@ SET
     priority = COALESCE($4, priority),
     energy_level = COALESCE($5, energy_level),
     status = COALESCE($6, status),
-    due_date = COALESCE($7, due_date),
-    estimated_minutes = COALESCE($8, estimated_minutes),
-    actual_minutes = COALESCE($9, actual_minutes),
+    -- Nullable columns are written as given: the caller sends the full updated task.
+    due_date = $7,
+    estimated_minutes = $8,
+    actual_minutes = $9,
     is_recurring = COALESCE($10, is_recurring),
     recurrence_rule = COALESCE($11, recurrence_rule),
     sort_order = COALESCE($12, sort_order),
-    completed_at = COALESCE($13, completed_at),
+    completed_at = $13,
     updated_at = CURRENT_TIMESTAMP
 WHERE id = $14 AND user_id = $15
 RETURNING id, user_id, project_id, title, description, priority, energy_level, status, due_date, estimated_minutes, actual_minutes, is_recurring, recurrence_rule, sort_order, completed_at, created_at, updated_at
@@ -487,4 +488,78 @@ WHERE id = $1 AND user_id = $2
 func (q *Queries) DeleteTask(ctx context.Context, id uuid.UUID, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteTask, id, userID)
 	return err
+}
+
+const getDailyCompletedTaskCounts = `-- name: GetDailyCompletedTaskCounts :many
+SELECT
+    (completed_at AT TIME ZONE $3::text)::date AS day,
+    COUNT(*)::bigint AS completed
+FROM tasks
+WHERE user_id = $1
+  AND status = 'done'
+  AND completed_at >= $2
+GROUP BY day
+ORDER BY day;
+`
+
+type GetDailyCompletedTaskCountsParams struct {
+	UserID uuid.UUID `json:"user_id"`
+	Since  time.Time `json:"since"`
+	Tz     string    `json:"tz"`
+}
+
+type GetDailyCompletedTaskCountsRow struct {
+	Day       time.Time `json:"day"`
+	Completed int64     `json:"completed"`
+}
+
+func (q *Queries) GetDailyCompletedTaskCounts(ctx context.Context, arg GetDailyCompletedTaskCountsParams) ([]GetDailyCompletedTaskCountsRow, error) {
+	rows, err := q.db.Query(ctx, getDailyCompletedTaskCounts, arg.UserID, arg.Since, arg.Tz)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetDailyCompletedTaskCountsRow
+	for rows.Next() {
+		var i GetDailyCompletedTaskCountsRow
+		if err := rows.Scan(&i.Day, &i.Completed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getTaskCounts = `-- name: GetTaskCounts :one
+SELECT
+    COUNT(*)::bigint AS total,
+    COUNT(*) FILTER (WHERE status = 'done')::bigint AS completed,
+    COUNT(*) FILTER (WHERE status = 'in_progress')::bigint AS in_progress,
+    COUNT(*) FILTER (
+        WHERE status IN ('todo', 'in_progress') AND due_date IS NOT NULL AND due_date < $2
+    )::bigint AS overdue
+FROM tasks
+WHERE user_id = $1 AND is_recurring = FALSE
+`
+
+type GetTaskCountsParams struct {
+	UserID  uuid.UUID  `json:"user_id"`
+	DueDate *time.Time `json:"due_date"`
+}
+
+type GetTaskCountsRow struct {
+	Total      int64 `json:"total"`
+	Completed  int64 `json:"completed"`
+	InProgress int64 `json:"in_progress"`
+	Overdue    int64 `json:"overdue"`
+}
+
+func (q *Queries) GetTaskCounts(ctx context.Context, arg GetTaskCountsParams) (GetTaskCountsRow, error) {
+	row := q.db.QueryRow(ctx, getTaskCounts, arg.UserID, arg.DueDate)
+	var i GetTaskCountsRow
+	err := row.Scan(&i.Total, &i.Completed, &i.InProgress, &i.Overdue)
+	return i, err
 }

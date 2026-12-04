@@ -52,6 +52,8 @@ type HabitRepository interface {
 	ListStreaksByTask(ctx context.Context, userID uuid.UUID, taskID uuid.UUID, limit int) ([]*HabitStreak, error)
 	ListStreaksInRange(ctx context.Context, userID uuid.UUID, startDate time.Time, endDate time.Time) ([]*HabitStreak, error)
 	GetLatestStreak(ctx context.Context, userID uuid.UUID, taskID uuid.UUID) (*HabitStreak, error)
+	// CompletedDates returns every date each habit was completed, ascending, keyed by habit (task) ID.
+	CompletedDates(ctx context.Context, userID uuid.UUID) (map[uuid.UUID][]time.Time, error)
 	CreateDailyCheckin(ctx context.Context, checkin *DailyCheckin) error
 	GetDailyCheckinByDate(ctx context.Context, userID uuid.UUID, date time.Time) (*DailyCheckin, error)
 	ListDailyCheckins(ctx context.Context, userID uuid.UUID, limit int) ([]*DailyCheckin, error)

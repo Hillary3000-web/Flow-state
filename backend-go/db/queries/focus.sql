@@ -35,7 +35,7 @@ ORDER BY fs.started_at DESC
 LIMIT $2;
 
 -- name: GetCompletedFocusSessionDates :many
-SELECT DISTINCT DATE(started_at) as session_date
+SELECT DISTINCT (started_at AT TIME ZONE sqlc.arg('tz')::text)::date AS session_date
 FROM focus_sessions
 WHERE user_id = $1 AND is_completed = TRUE
 ORDER BY session_date DESC;
@@ -48,3 +48,14 @@ FROM focus_sessions
 WHERE user_id = $1
   AND is_completed = TRUE
   AND started_at >= $2;
+
+-- name: GetDailyFocusSeconds :many
+SELECT
+    (started_at AT TIME ZONE sqlc.arg('tz')::text)::date AS day,
+    COALESCE(SUM(duration_seconds), 0)::bigint AS total_seconds
+FROM focus_sessions
+WHERE user_id = $1
+  AND is_completed = TRUE
+  AND started_at >= $2
+GROUP BY day
+ORDER BY day;

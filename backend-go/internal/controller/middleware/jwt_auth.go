@@ -39,7 +39,7 @@ func JWTAuthMiddleware(jwtMgr *usecase.JWTManager) gin.HandlerFunc {
 		}
 
 		tokenStr := parts[1]
-		claims, err := jwtMgr.ValidateToken(tokenStr)
+		claims, err := jwtMgr.ValidateAccessToken(tokenStr)
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 				"success": false,

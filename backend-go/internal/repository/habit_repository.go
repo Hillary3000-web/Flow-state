@@ -143,3 +143,15 @@ func (r *habitRepository) ListDailyCheckins(ctx context.Context, userID uuid.UUI
 	}
 	return result, nil
 }
+
+func (r *habitRepository) CompletedDates(ctx context.Context, userID uuid.UUID) (map[uuid.UUID][]time.Time, error) {
+	rows, err := r.q.ListCompletedHabitDates(ctx, userID)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	result := make(map[uuid.UUID][]time.Time)
+	for _, row := range rows {
+		result[row.TaskID] = append(result[row.TaskID], domain.DateOf(row.StreakDate))
+	}
+	return result, nil
+}

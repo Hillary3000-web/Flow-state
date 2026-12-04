@@ -1,91 +1,90 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { HelmetProvider } from 'react-helmet-async';
 import { Toaster } from 'react-hot-toast';
-import useAuthStore from './stores/authStore';
 import ErrorBoundary from './components/ErrorBoundary';
-import MainLayout from './components/layout/MainLayout';
-import TactileLayout from './components/layout/TactileLayout';
+import AppLayout from './components/layout/AppLayout';
+import QuickCapture from './components/tasks/QuickCapture';
+import { Spinner } from './components/ui';
+import { queryClient } from './lib/queryClient';
 import LandingPage from './pages/LandingPage';
 import Login from './pages/Login';
 import Register from './pages/Register';
-import Dashboard from './pages/Dashboard';
+import Today from './pages/Today';
 import Tasks from './pages/Tasks';
-import Goals from './pages/Goals';
-import Projects from './pages/Projects';
 import Habits from './pages/Habits';
-import HabitDashboard from './pages/HabitDashboard';
-import Schedule from './pages/Schedule';
 import Focus from './pages/Focus';
-import Analytics from './pages/Analytics';
 import Settings from './pages/Settings';
-import QuickCapture from './components/tasks/QuickCapture';
-import './index.css';
+import useAuthStore from './stores/authStore';
 
-const queryClient = new QueryClient({
-    defaultOptions: {
-        queries: { staleTime: 30000, retry: 1 },
-    },
-});
+// Recharts is large; load Analytics only when it is opened.
+const Analytics = lazy(() => import('./pages/Analytics'));
 
-function ProtectedRoute({ children }) {
-    const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-    return isAuthenticated ? children : <Navigate to="/login" replace />;
+
+function RequireAuth({ children }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return isAuthenticated ? children : <Navigate to="/login" replace />;
 }
 
-function PublicRoute({ children }) {
-    const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-    return isAuthenticated ? <Navigate to="/dashboard" replace /> : children;
+function GuestOnly({ children }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return isAuthenticated ? <Navigate to="/today" replace /> : children;
 }
 
-function CatchAllRedirect() {
-    const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-    return <Navigate to={isAuthenticated ? '/dashboard' : '/login'} replace />;
+function PageFallback() {
+  return (
+    <div className="flex justify-center py-24 text-muted">
+      <Spinner />
+    </div>
+  );
 }
 
 export default function App() {
-    return (
-        <ErrorBoundary>
-            <QueryClientProvider client={queryClient}>
-                <HelmetProvider>
-                    <BrowserRouter>
-                        <Routes>
-                            {/* Public routes */}
-                            <Route path="/" element={<PublicRoute><LandingPage /></PublicRoute>} />
-                            <Route path="/welcome" element={<PublicRoute><LandingPage /></PublicRoute>} />
-                            <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
-                            <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
-                            {/* Protected routes */}
-                            <Route element={<ProtectedRoute><TactileLayout /></ProtectedRoute>}>
-                                <Route path="/dashboard" element={<Dashboard />} />
-                                <Route path="/tasks" element={<Tasks />} />
-                                <Route path="/goals" element={<Goals />} />
-                                <Route path="/projects" element={<Projects />} />
-                                <Route path="/habits" element={<HabitDashboard />} />
-                                <Route path="/schedule" element={<Schedule />} />
-                                <Route path="/focus" element={<Focus />} />
-                                <Route path="/analytics" element={<Analytics />} />
-                                <Route path="/settings" element={<Settings />} />
-                            </Route>
+  return (
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <HelmetProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/" element={<GuestOnly><LandingPage /></GuestOnly>} />
+              <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
+              <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
 
-                            <Route path="*" element={<CatchAllRedirect />} />
-                        </Routes>
-                        <QuickCapture />
-                        <Toaster
-                            position="bottom-right"
-                            toastOptions={{
-                                style: {
-                                    background: 'var(--bg-card)',
-                                    color: 'var(--text-primary)',
-                                    border: '1px solid var(--border)',
-                                    borderRadius: 'var(--radius-sm)',
-                                },
-                            }}
-                        />
-                    </BrowserRouter>
-                </HelmetProvider>
-            </QueryClientProvider>
-        </ErrorBoundary>
-    );
+              <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
+                <Route path="/today" element={<Today />} />
+                <Route path="/tasks" element={<Tasks />} />
+                <Route path="/habits" element={<Habits />} />
+                <Route path="/focus" element={<Focus />} />
+                <Route
+                  path="/analytics"
+                  element={
+                    <Suspense fallback={<PageFallback />}>
+                      <Analytics />
+                    </Suspense>
+                  }
+                />
+                <Route path="/settings" element={<Settings />} />
+              </Route>
+
+              {/* Old URLs */}
+              <Route path="/dashboard" element={<Navigate to="/today" replace />} />
+              <Route path="/welcome" element={<Navigate to="/" replace />} />
+              <Route path="*" element={<Navigate to={isAuthenticated ? '/today' : '/'} replace />} />
+            </Routes>
+            {isAuthenticated && <QuickCapture />}
+            <Toaster
+              position="bottom-center"
+              toastOptions={{
+                className: '!bg-surface !text-fg !border !border-line !text-sm !shadow-lg',
+                success: { iconTheme: { primary: 'var(--brand)', secondary: 'var(--on-brand)' } },
+              }}
+            />
+          </BrowserRouter>
+        </HelmetProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
+  );
 }

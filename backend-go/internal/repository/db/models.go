@@ -24,31 +24,6 @@ type User struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
-type Goal struct {
-	ID          uuid.UUID  `json:"id"`
-	UserID      uuid.UUID  `json:"user_id"`
-	Title       string     `json:"title"`
-	Description string     `json:"description"`
-	Status      string     `json:"status"`
-	TargetDate  *time.Time `json:"target_date"`
-	ProgressPct int32      `json:"progress_pct"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-}
-
-type Project struct {
-	ID          uuid.UUID `json:"id"`
-	GoalID      uuid.UUID `json:"goal_id"`
-	UserID      uuid.UUID `json:"user_id"`
-	Title       string    `json:"title"`
-	Description string    `json:"description"`
-	Status      string    `json:"status"`
-	Color       string    `json:"color"`
-	SortOrder   int32     `json:"sort_order"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-}
-
 type Task struct {
 	ID               uuid.UUID  `json:"id"`
 	UserID           uuid.UUID  `json:"user_id"`
@@ -67,30 +42,6 @@ type Task struct {
 	CompletedAt      *time.Time `json:"completed_at"`
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`
-}
-
-type Subtask struct {
-	ID          uuid.UUID `json:"id"`
-	TaskID      uuid.UUID `json:"task_id"`
-	Title       string    `json:"title"`
-	IsCompleted bool      `json:"is_completed"`
-	SortOrder   int32     `json:"sort_order"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-}
-
-type Tag struct {
-	ID        uuid.UUID `json:"id"`
-	UserID    uuid.UUID `json:"user_id"`
-	Name      string    `json:"name"`
-	Color     string    `json:"color"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
-
-type TaskTag struct {
-	TaskID uuid.UUID `json:"task_id"`
-	TagID  uuid.UUID `json:"tag_id"`
 }
 
 type HabitStreak struct {
@@ -130,31 +81,4 @@ type FocusSession struct {
 	IsCompleted     bool       `json:"is_completed"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
-}
-
-type TimeBlock struct {
-	ID          uuid.UUID  `json:"id"`
-	UserID      uuid.UUID  `json:"user_id"`
-	TaskID      *uuid.UUID `json:"task_id"`
-	Title       string     `json:"title"`
-	BlockDate   time.Time  `json:"block_date"`
-	StartTime   string     `json:"start_time"`
-	EndTime     string     `json:"end_time"`
-	BlockType   string     `json:"block_type"`
-	IsCompleted bool       `json:"is_completed"`
-	SortOrder   int32      `json:"sort_order"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-}
-
-type Notification struct {
-	ID        uuid.UUID `json:"id"`
-	UserID    uuid.UUID `json:"user_id"`
-	Type      string    `json:"type"`
-	Title     string    `json:"title"`
-	Message   string    `json:"message"`
-	IsRead    bool      `json:"is_read"`
-	Metadata  []byte    `json:"metadata"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
 }

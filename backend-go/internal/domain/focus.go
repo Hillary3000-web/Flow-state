@@ -53,6 +53,9 @@ type FocusRepository interface {
 	GetByID(ctx context.Context, id uuid.UUID, userID uuid.UUID) (*FocusSession, error)
 	EndSession(ctx context.Context, id uuid.UUID, userID uuid.UUID, endedAt time.Time, durationSeconds int, distractionLog json.RawMessage, isCompleted bool) (*FocusSession, error)
 	ListByUserID(ctx context.Context, userID uuid.UUID, limit int) ([]*FocusSession, error)
+	// GetCompletedDates returns the distinct dates, in the caller's timezone, with a completed session.
 	GetCompletedDates(ctx context.Context, userID uuid.UUID) ([]time.Time, error)
 	GetStats(ctx context.Context, userID uuid.UUID, since time.Time) (sessionCount int64, totalMinutes int64, err error)
+	// MinutesPerDay returns completed focus minutes keyed by date (YYYY-MM-DD) in the caller's timezone.
+	MinutesPerDay(ctx context.Context, userID uuid.UUID, since time.Time) (map[string]int, error)
 }

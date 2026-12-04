@@ -1,9 +1,8 @@
 User-agent: *
 Allow: /
-Disallow: /dashboard
+Disallow: /today
 Disallow: /tasks
-Disallow: /goals
-Disallow: /schedule
+Disallow: /habits
 Disallow: /focus
 Disallow: /analytics
 Disallow: /settings

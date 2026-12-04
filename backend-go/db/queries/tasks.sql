@@ -63,13 +63,14 @@ SET
     priority = COALESCE(sqlc.narg('priority'), priority),
     energy_level = COALESCE(sqlc.narg('energy_level'), energy_level),
     status = COALESCE(sqlc.narg('status'), status),
-    due_date = COALESCE(sqlc.narg('due_date'), due_date),
-    estimated_minutes = COALESCE(sqlc.narg('estimated_minutes'), estimated_minutes),
-    actual_minutes = COALESCE(sqlc.narg('actual_minutes'), actual_minutes),
+    -- Nullable columns are written as given: the caller sends the full updated task.
+    due_date = sqlc.narg('due_date'),
+    estimated_minutes = sqlc.narg('estimated_minutes'),
+    actual_minutes = sqlc.narg('actual_minutes'),
     is_recurring = COALESCE(sqlc.narg('is_recurring'), is_recurring),
     recurrence_rule = COALESCE(sqlc.narg('recurrence_rule'), recurrence_rule),
     sort_order = COALESCE(sqlc.narg('sort_order'), sort_order),
-    completed_at = COALESCE(sqlc.narg('completed_at'), completed_at),
+    completed_at = sqlc.narg('completed_at'),
     updated_at = CURRENT_TIMESTAMP
 WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id')
 RETURNING *;
@@ -93,3 +94,26 @@ WHERE id = $1 AND user_id = $2;
 -- name: DeleteTask :exec
 DELETE FROM tasks
 WHERE id = $1 AND user_id = $2;
+
+-- name: GetDailyCompletedTaskCounts :many
+SELECT
+    (completed_at AT TIME ZONE sqlc.arg('tz')::text)::date AS day,
+    COUNT(*)::bigint AS completed
+FROM tasks
+WHERE user_id = $1
+  AND status = 'done'
+  AND completed_at >= $2
+GROUP BY day
+ORDER BY day;
+
+-- name: GetTaskCounts :one
+-- Counts one-off tasks (habits excluded). $2 is the start of the caller's current day.
+SELECT
+    COUNT(*)::bigint AS total,
+    COUNT(*) FILTER (WHERE status = 'done')::bigint AS completed,
+    COUNT(*) FILTER (WHERE status = 'in_progress')::bigint AS in_progress,
+    COUNT(*) FILTER (
+        WHERE status IN ('todo', 'in_progress') AND due_date IS NOT NULL AND due_date < $2
+    )::bigint AS overdue
+FROM tasks
+WHERE user_id = $1 AND is_recurring = FALSE;

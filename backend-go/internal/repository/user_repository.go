@@ -73,10 +73,9 @@ func (r *userRepository) GetByUsername(ctx context.Context, username string) (*d
 }
 
 func (r *userRepository) UpdateProfile(ctx context.Context, u *domain.User) error {
-	var fullName *string
-	if u.FullName != "" {
-		fullName = &u.FullName
-	}
+	// The usecase loads the user and applies changes, so the full name is always
+	// written as-is; an empty string clears it.
+	fullName := &u.FullName
 	var timezone *string
 	if u.Timezone != "" {
 		timezone = &u.Timezone

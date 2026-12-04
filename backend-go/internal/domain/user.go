@@ -12,9 +12,15 @@ import (
 type Theme string
 
 const (
-	ThemeLight Theme = "light"
-	ThemeDark  Theme = "dark"
+	ThemeLight  Theme = "light"
+	ThemeDark   Theme = "dark"
+	ThemeSystem Theme = "system"
 )
+
+// Valid reports whether t is a supported theme.
+func (t Theme) Valid() bool {
+	return t == ThemeLight || t == ThemeDark || t == ThemeSystem
+}
 
 // User represents the core account entity.
 type User struct {

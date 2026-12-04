@@ -53,38 +53,3 @@ func (ctrl *AnalyticsController) GetTrends(c *gin.Context) {
 	}
 	respondSuccess(c, http.StatusOK, trends)
 }
-
-func (ctrl *AnalyticsController) GetBurndown(c *gin.Context) {
-	userID, err := middleware.GetUserID(c)
-	if err != nil {
-		respondError(c, domain.ErrUnauthorized)
-		return
-	}
-	days := 7
-	if d := c.Query("days"); d != "" {
-		if val, err := strconv.Atoi(d); err == nil && val > 0 {
-			days = val
-		}
-	}
-	burndown, err := ctrl.analyticsUsecase.GetBurndown(c.Request.Context(), userID, days)
-	if err != nil {
-		respondError(c, err)
-		return
-	}
-	respondSuccess(c, http.StatusOK, burndown)
-}
-
-func (ctrl *AnalyticsController) GetTimeAllocation(c *gin.Context) {
-	userID, err := middleware.GetUserID(c)
-	if err != nil {
-		respondError(c, domain.ErrUnauthorized)
-		return
-	}
-	allocation, err := ctrl.analyticsUsecase.GetTimeAllocation(c.Request.Context(), userID)
-	if err != nil {
-		respondError(c, err)
-		return
-	}
-	respondSuccess(c, http.StatusOK, allocation)
-}
-

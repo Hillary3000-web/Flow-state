@@ -68,3 +68,8 @@ SELECT * FROM daily_checkins
 WHERE user_id = $1
 ORDER BY checkin_date DESC
 LIMIT $2;
+
+-- name: ListCompletedHabitDates :many
+SELECT task_id, streak_date FROM habit_streaks
+WHERE user_id = $1 AND completed_today = TRUE
+ORDER BY task_id, streak_date;

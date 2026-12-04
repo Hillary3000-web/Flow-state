@@ -1,168 +1,167 @@
-import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { HiOutlineChartBar, HiOutlineTrendingUp } from 'react-icons/hi';
-import { analyticsAPI } from '../api';
-import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
-import useResponsive from '../hooks/useResponsive';
-import SEO from '../components/SEO';
+import { useState } from 'react';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { useOverview, useTrends } from '../api/queries';
+import { Button, Card, CardHeader, LoadError, PageHeader, SegmentedControl, Skeleton, Stat } from '../components/ui';
 
-const CHART_COLORS = ['#6366f1', '#a5b4fc', '#f472b6', '#22c55e', '#eab308', '#ef4444'];
-const PRIORITY_COLORS = { P1: '#ef4444', P2: '#eab308', P3: '#6366f1', P4: '#71717a' };
+const RANGES = [
+  { value: 7, label: '7 days' },
+  { value: 30, label: '30 days' },
+  { value: 90, label: '90 days' },
+];
 
-const cardStyle = { background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: '16px' };
-const tooltipStyle = { background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, boxShadow: 'var(--shadow-md)' };
+const shortDate = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+};
+
+function ChartTooltip({ active, payload, unit }) {
+  if (!active || !payload?.length) return null;
+  const point = payload[0].payload;
+  return (
+    <div className="rounded-lg border border-line bg-surface px-3 py-2 text-xs shadow-md">
+      <p className="text-muted">{shortDate(point.date)}</p>
+      <p className="mt-0.5 font-semibold text-fg tabular-nums">
+        {payload[0].value} {unit}
+      </p>
+    </div>
+  );
+}
+
+function DailyBarChart({ data, dataKey, unit, title, description, loading, error, onRetry }) {
+  const [asTable, setAsTable] = useState(false);
+  const hasData = data.some((d) => d[dataKey] > 0);
+
+  return (
+    <Card className="overflow-hidden">
+      <CardHeader
+        title={title}
+        description={description}
+        action={
+          <Button variant="ghost" size="sm" onClick={() => setAsTable((v) => !v)} aria-pressed={asTable}>
+            {asTable ? 'Chart' : 'Table'}
+          </Button>
+        }
+      />
+      <div className="p-4">
+        {loading ? (
+          <Skeleton className="h-56" />
+        ) : error ? (
+          <LoadError what="this chart" onRetry={onRetry} />
+        ) : asTable ? (
+          <div className="max-h-56 overflow-y-auto">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-surface text-left text-xs text-muted">
+                <tr>
+                  <th className="py-1.5 font-medium">Date</th>
+                  <th className="py-1.5 text-right font-medium capitalize">{unit}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {[...data].reverse().map((d) => (
+                  <tr key={d.date}>
+                    <td className="py-1.5 text-fg-2">{shortDate(d.date)}</td>
+                    <td className="py-1.5 text-right text-fg tabular-nums">{d[dataKey]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : !hasData ? (
+          <div className="flex h-56 items-center justify-center text-sm text-muted">No activity in this period yet</div>
+        ) : (
+          <div className="h-56">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: -20 }} barCategoryGap={2}>
+                <CartesianGrid vertical={false} stroke="var(--line)" />
+                <XAxis
+                  dataKey="date"
+                  tickFormatter={shortDate}
+                  tick={{ fontSize: 11, fill: 'var(--muted)' }}
+                  axisLine={{ stroke: 'var(--line-strong)' }}
+                  tickLine={false}
+                  minTickGap={24}
+                />
+                <YAxis
+                  allowDecimals={false}
+                  tick={{ fontSize: 11, fill: 'var(--muted)' }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip content={<ChartTooltip unit={unit} />} cursor={{ fill: 'var(--hover)' }} />
+                <Bar
+                  dataKey={dataKey}
+                  fill="var(--chart)"
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={28}
+                  isAnimationActive={false}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
 
 export default function Analytics() {
-    const [overview, setOverview] = useState(null);
-    const [trends, setTrends] = useState([]);
-    const [burndown, setBurndown] = useState([]);
-    const [allocation, setAllocation] = useState({ by_energy: [], by_priority: [] });
-    const [isLoading, setIsLoading] = useState(true);
-    const { isMobile } = useResponsive();
+  const [days, setDays] = useState(30);
+  const overview = useOverview();
+  const trends = useTrends(days);
 
-    useEffect(() => {
-        Promise.all([
-            analyticsAPI.overview().then(r => setOverview(r.data?.data || r.data)).catch(() => { }),
-            analyticsAPI.trends({ days: 30 }).then(r => setTrends(Array.isArray(r.data?.data) ? r.data.data : (Array.isArray(r.data) ? r.data : []))).catch(() => { }),
-            analyticsAPI.burndown({ days: 30 }).then(r => setBurndown(Array.isArray(r.data?.data) ? r.data.data : (Array.isArray(r.data) ? r.data : []))).catch(() => { }),
-            analyticsAPI.timeAllocation().then(r => setAllocation(r.data?.data || r.data || { by_energy: [], by_priority: [] })).catch(() => { }),
-        ]).finally(() => setIsLoading(false));
-    }, []);
+  const series = trends.data ?? [];
+  const completedInRange = series.reduce((sum, d) => sum + (d.completed || 0), 0);
+  const focusInRange = series.reduce((sum, d) => sum + (d.focus_minutes || 0), 0);
+  const activeDays = series.filter((d) => d.completed > 0 || d.focus_minutes > 0).length;
 
-    const statCards = [
-        { label: 'Total Tasks', value: overview?.total_tasks || 0 },
-        { label: 'Completed', value: overview?.completed || 0 },
-        { label: 'Rate', value: `${overview?.completion_rate || 0}%` },
-        { label: 'Focus Today', value: `${overview?.today_focus_minutes || 0}m` },
-    ];
+  const total = overview.data?.total_tasks ?? 0;
+  const completed = overview.data?.completed ?? 0;
+  const completionRate = total ? Math.round((completed / total) * 100) : 0;
 
-    const emptyChart = (
-        <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-dim)', fontSize: '0.875rem' }}>
-            No data yet
-        </div>
-    );
+  const pending = (query) => query.isLoading || query.isError;
+  const focusHours = focusInRange >= 60 ? `${(focusInRange / 60).toFixed(1)}h` : `${focusInRange}m`;
 
-    return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? '16px' : '24px' }}>
-            <SEO title="Analytics" description="Understand your productivity patterns." />
+  return (
+    <>
+      <PageHeader
+        title="Analytics"
+        description="How your work has been going."
+        action={<SegmentedControl label="Time range" options={RANGES} value={days} onChange={setDays} />}
+      />
 
-            <div>
-                <h1 style={{ fontSize: isMobile ? '1.25rem' : '1.5rem', fontWeight: 700, color: 'var(--text-primary)' }}>Analytics</h1>
-                <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginTop: '4px' }}>Understand your productivity patterns</p>
-            </div>
+      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Tasks completed" value={pending(trends) ? '–' : completedInRange} hint={`Last ${days} days`} />
+        <Stat label="Focus time" value={pending(trends) ? '–' : focusHours} hint={`Last ${days} days`} />
+        <Stat label="Active days" value={pending(trends) ? '–' : `${activeDays}/${days}`} hint="Days with any progress" />
+        <Stat
+          label="Completion rate"
+          value={pending(overview) ? '–' : `${completionRate}%`}
+          hint={`${completed} of ${total} tasks, all time`}
+        />
+      </div>
 
-            {/* Stat cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4, 1fr)', gap: isMobile ? '10px' : '16px' }}>
-                {statCards.map(({ label, value }, i) => (
-                    <motion.div key={label} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}
-                        style={{ ...cardStyle, padding: isMobile ? '14px' : '24px' }}>
-                        {isLoading ? (
-                            <div style={{ height: '40px', borderRadius: '8px', background: 'var(--bg-hover)', animation: 'pulse 1.5s infinite' }} />
-                        ) : (
-                            <>
-                                <p style={{ fontSize: '0.6875rem', fontWeight: 600, color: 'var(--text-dim)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</p>
-                                <p style={{ fontSize: isMobile ? '1.125rem' : '1.5rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '6px' }}>{value}</p>
-                            </>
-                        )}
-                    </motion.div>
-                ))}
-            </div>
-
-            {/* Charts grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: isMobile ? '16px' : '24px' }}>
-
-                {/* Completion trends bar chart */}
-                <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
-                    style={{ ...cardStyle, padding: isMobile ? '16px' : '24px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
-                        <HiOutlineTrendingUp style={{ width: '18px', height: '18px', color: 'var(--accent-light)' }} />
-                        <h2 style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>Completion Trends</h2>
-                    </div>
-                    <div style={{ height: isMobile ? '180px' : '220px' }}>
-                        {trends.length > 0 ? (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={trends}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                                    <XAxis dataKey="date" tick={{ fontSize: 10, fill: 'var(--text-dim)' }} tickFormatter={d => d.slice(8)} axisLine={false} tickLine={false} />
-                                    <YAxis tick={{ fontSize: 10, fill: 'var(--text-dim)' }} axisLine={false} tickLine={false} />
-                                    <Tooltip contentStyle={tooltipStyle} />
-                                    <Bar dataKey="completed" fill="#6366f1" radius={[4, 4, 0, 0]} />
-                                </BarChart>
-                            </ResponsiveContainer>
-                        ) : emptyChart}
-                    </div>
-                </motion.div>
-
-                {/* Burndown chart */}
-                <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }}
-                    style={{ ...cardStyle, padding: isMobile ? '16px' : '24px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
-                        <HiOutlineChartBar style={{ width: '18px', height: '18px', color: '#22c55e' }} />
-                        <h2 style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>Burn-down</h2>
-                    </div>
-                    <div style={{ height: isMobile ? '180px' : '220px' }}>
-                        {burndown.length > 0 ? (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <AreaChart data={burndown}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                                    <XAxis dataKey="date" tick={{ fontSize: 10, fill: 'var(--text-dim)' }} tickFormatter={d => d.slice(8)} axisLine={false} tickLine={false} />
-                                    <YAxis tick={{ fontSize: 10, fill: 'var(--text-dim)' }} axisLine={false} tickLine={false} />
-                                    <Tooltip contentStyle={tooltipStyle} />
-                                    <Area type="monotone" dataKey="remaining" stroke="#ef4444" fill="rgba(239,68,68,0.08)" strokeWidth={2} />
-                                    <Area type="monotone" dataKey="completed" stroke="#22c55e" fill="rgba(34,197,94,0.08)" strokeWidth={2} />
-                                </AreaChart>
-                            </ResponsiveContainer>
-                        ) : emptyChart}
-                    </div>
-                </motion.div>
-
-                {/* Energy distribution pie */}
-                <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
-                    style={{ ...cardStyle, padding: isMobile ? '16px' : '24px' }}>
-                    <h2 style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '16px' }}>Energy Distribution</h2>
-                    <div style={{ height: isMobile ? '180px' : '220px' }}>
-                        {allocation.by_energy?.length > 0 ? (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
-                                    <Pie data={allocation.by_energy} cx="50%" cy="50%" innerRadius={40} outerRadius={70}
-                                        dataKey="count" nameKey="energy_level"
-                                        label={{ fontSize: 10, fill: 'var(--text-muted)' }}>
-                                        {allocation.by_energy.map((_, i) => (
-                                            <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
-                                        ))}
-                                    </Pie>
-                                    <Tooltip contentStyle={tooltipStyle} />
-                                </PieChart>
-                            </ResponsiveContainer>
-                        ) : emptyChart}
-                    </div>
-                </motion.div>
-
-                {/* Priority breakdown bar chart */}
-                <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}
-                    style={{ ...cardStyle, padding: isMobile ? '16px' : '24px' }}>
-                    <h2 style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '16px' }}>Priority Breakdown</h2>
-                    <div style={{ height: isMobile ? '180px' : '220px' }}>
-                        {allocation.by_priority?.length > 0 ? (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={allocation.by_priority} layout="vertical">
-                                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                                    <XAxis type="number" tick={{ fontSize: 10, fill: 'var(--text-dim)' }} axisLine={false} tickLine={false} />
-                                    <YAxis dataKey="priority" type="category" tick={{ fontSize: 11, fill: 'var(--text-secondary)' }} width={35} axisLine={false} tickLine={false} />
-                                    <Tooltip contentStyle={tooltipStyle} />
-                                    <Bar dataKey="count" radius={[0, 4, 4, 0]}>
-                                        {allocation.by_priority.map((entry, i) => (
-                                            <Cell key={i} fill={PRIORITY_COLORS[entry.priority] || CHART_COLORS[i]} />
-                                        ))}
-                                    </Bar>
-                                </BarChart>
-                            </ResponsiveContainer>
-                        ) : emptyChart}
-                    </div>
-                </motion.div>
-            </div>
-
-            <style>{`@keyframes pulse { 0%,100%{opacity:.4} 50%{opacity:.7} }`}</style>
-        </div>
-    );
+      <div className="grid gap-6 lg:grid-cols-2">
+        <DailyBarChart
+          title="Tasks completed"
+          description="Per day"
+          data={series}
+          dataKey="completed"
+          unit="tasks"
+          loading={trends.isLoading}
+          error={trends.isError}
+          onRetry={() => trends.refetch()}
+        />
+        <DailyBarChart
+          title="Focus time"
+          description="Minutes per day"
+          data={series}
+          dataKey="focus_minutes"
+          unit="minutes"
+          loading={trends.isLoading}
+          error={trends.isError}
+          onRetry={() => trends.refetch()}
+        />
+      </div>
+    </>
+  );
 }

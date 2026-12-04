@@ -25,7 +25,7 @@ func NewUserController(authUsecase usecase.AuthUsecase) *UserController {
 type registerRequest struct {
 	Email    string `json:"email" binding:"required,email"`
 	Username string `json:"username" binding:"required"`
-	Password string `json:"password" binding:"required,min=6"`
+	Password string `json:"password" binding:"required,min=8"`
 	FullName string `json:"full_name"`
 }
 
@@ -173,7 +173,7 @@ func (ctrl *UserController) UpdateProfile(c *gin.Context) {
 
 type changePasswordRequest struct {
 	OldPassword string `json:"old_password" binding:"required"`
-	NewPassword string `json:"new_password" binding:"required,min=6"`
+	NewPassword string `json:"new_password" binding:"required,min=8"`
 }
 
 // ChangePassword godoc

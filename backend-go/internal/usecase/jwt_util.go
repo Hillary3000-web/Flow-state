@@ -13,11 +13,20 @@ var (
 	ErrInvalidToken = errors.New("invalid or expired token")
 )
 
+// TokenType distinguishes short-lived access tokens from long-lived refresh tokens.
+type TokenType string
+
+const (
+	TokenTypeAccess  TokenType = "access"
+	TokenTypeRefresh TokenType = "refresh"
+)
+
 // UserClaims defines JWT token payload.
 type UserClaims struct {
 	UserID   uuid.UUID `json:"user_id"`
 	Email    string    `json:"email"`
 	Username string    `json:"username"`
+	Type     TokenType `json:"typ"`
 	jwt.RegisteredClaims
 }
 
@@ -56,41 +65,14 @@ func NewJWTManager(secretKey string, accessDuration, refreshDuration time.Durati
 // GenerateTokenPair generates both an access token and a refresh token for a user.
 func (m *JWTManager) GenerateTokenPair(user *domain.User) (*TokenPair, error) {
 	now := time.Now()
-
-	// Access Token
-	accessClaims := &UserClaims{
-		UserID:   user.ID,
-		Email:    user.Email,
-		Username: user.Username,
-		RegisteredClaims: jwt.RegisteredClaims{
-			Subject:   user.ID.String(),
-			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(m.accessDuration)),
-		},
-	}
-	accessToken := jwt.NewWithClaims(jwt.SigningMethodHS256, accessClaims)
-	accessStr, err := accessToken.SignedString(m.secretKey)
+	accessStr, err := m.sign(user, TokenTypeAccess, now, m.accessDuration)
 	if err != nil {
 		return nil, err
 	}
-
-	// Refresh Token
-	refreshClaims := &UserClaims{
-		UserID:   user.ID,
-		Email:    user.Email,
-		Username: user.Username,
-		RegisteredClaims: jwt.RegisteredClaims{
-			Subject:   user.ID.String(),
-			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(m.refreshDuration)),
-		},
-	}
-	refreshToken := jwt.NewWithClaims(jwt.SigningMethodHS256, refreshClaims)
-	refreshStr, err := refreshToken.SignedString(m.secretKey)
+	refreshStr, err := m.sign(user, TokenTypeRefresh, now, m.refreshDuration)
 	if err != nil {
 		return nil, err
 	}
-
 	return &TokenPair{
 		AccessToken:  accessStr,
 		RefreshToken: refreshStr,
@@ -99,22 +81,43 @@ func (m *JWTManager) GenerateTokenPair(user *domain.User) (*TokenPair, error) {
 	}, nil
 }
 
-// ValidateToken validates a token string and extracts its claims.
-func (m *JWTManager) ValidateToken(tokenStr string) (*UserClaims, error) {
-	token, err := jwt.ParseWithClaims(tokenStr, &UserClaims{}, func(token *jwt.Token) (interface{}, error) {
-		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, ErrInvalidToken
-		}
-		return m.secretKey, nil
-	})
-	if err != nil {
+func (m *JWTManager) sign(user *domain.User, typ TokenType, now time.Time, ttl time.Duration) (string, error) {
+	claims := &UserClaims{
+		UserID:   user.ID,
+		Email:    user.Email,
+		Username: user.Username,
+		Type:     typ,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        uuid.NewString(),
+			Subject:   user.ID.String(),
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
+		},
+	}
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(m.secretKey)
+}
+
+// ValidateAccessToken accepts only access tokens; refresh tokens are rejected.
+func (m *JWTManager) ValidateAccessToken(tokenStr string) (*UserClaims, error) {
+	return m.validate(tokenStr, TokenTypeAccess)
+}
+
+// ValidateRefreshToken accepts only refresh tokens; access tokens are rejected.
+func (m *JWTManager) ValidateRefreshToken(tokenStr string) (*UserClaims, error) {
+	return m.validate(tokenStr, TokenTypeRefresh)
+}
+
+func (m *JWTManager) validate(tokenStr string, want TokenType) (*UserClaims, error) {
+	claims := &UserClaims{}
+	token, err := jwt.ParseWithClaims(
+		tokenStr,
+		claims,
+		func(*jwt.Token) (interface{}, error) { return m.secretKey, nil },
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithExpirationRequired(),
+	)
+	if err != nil || !token.Valid || claims.Type != want {
 		return nil, ErrInvalidToken
 	}
-
-	claims, ok := token.Claims.(*UserClaims)
-	if !ok || !token.Valid {
-		return nil, ErrInvalidToken
-	}
-
 	return claims, nil
 }

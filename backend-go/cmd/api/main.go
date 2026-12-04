@@ -27,9 +27,16 @@ func main() {
 	// 1. Environment Configurations
 	port := getEnv("PORT", "8080")
 	dbURL := getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/flowstate?sslmode=disable")
-	jwtSecret := getEnv("JWT_SECRET", "flowstate-super-secret-key-change-in-production-min32bytes")
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if len(jwtSecret) < 32 {
+		if gin.Mode() == gin.ReleaseMode {
+			log.Fatal("JWT_SECRET must be set to at least 32 characters in release mode")
+		}
+		log.Println("WARNING: JWT_SECRET is unset or shorter than 32 characters; using an insecure development secret")
+		jwtSecret = "flowstate-insecure-development-secret-do-not-use"
+	}
 	corsRaw := getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000")
-	corsOrigins := strings.Split(corsRaw, ",")
+	corsOrigins := middleware.ParseOrigins(corsRaw)
 
 	log.Println("Starting FlowState API...")
 
@@ -67,40 +74,29 @@ func main() {
 	userRepo := repository.NewUserRepository(queries)
 	habitRepo := repository.NewHabitRepository(queries)
 	taskRepo := repository.NewTaskRepository(queries)
-	goalRepo := repository.NewGoalRepository(queries)
-	projectRepo := repository.NewProjectRepository(queries)
-	subtaskRepo := repository.NewSubtaskRepository(queries)
 	focusRepo := repository.NewFocusRepository(queries)
-	scheduleRepo := repository.NewScheduleRepository(queries)
-	notifRepo := repository.NewNotificationRepository(queries)
 
 	// JWT Manager & Usecases
 	jwtMgr := usecase.NewJWTManager(jwtSecret, 60*time.Minute, 7*24*time.Hour)
 	authUsecase := usecase.NewAuthUsecase(userRepo, jwtMgr)
 	habitUsecase := usecase.NewHabitUsecase(habitRepo, taskRepo)
 	taskUsecase := usecase.NewTaskUsecase(taskRepo)
-	goalUsecase := usecase.NewGoalUsecase(goalRepo, projectRepo, subtaskRepo)
 	focusUsecase := usecase.NewFocusUsecase(focusRepo)
-	scheduleUsecase := usecase.NewScheduleUsecase(scheduleRepo, taskRepo)
-	analyticsUsecase := usecase.NewAnalyticsUsecase(taskRepo, focusRepo, scheduleRepo)
-	notifUsecase := usecase.NewNotificationUsecase(notifRepo)
+	analyticsUsecase := usecase.NewAnalyticsUsecase(taskRepo, focusRepo)
 
 	// Controllers
 	userCtrl := controller.NewUserController(authUsecase)
 	habitCtrl := controller.NewHabitController(habitUsecase)
 	taskCtrl := controller.NewTaskController(taskUsecase)
-	goalCtrl := controller.NewGoalController(goalUsecase)
 	focusCtrl := controller.NewFocusController(focusUsecase)
-	scheduleCtrl := controller.NewScheduleController(scheduleUsecase)
 	analyticsCtrl := controller.NewAnalyticsController(analyticsUsecase)
-	notifCtrl := controller.NewNotificationController(notifUsecase)
-	chatbotCtrl := controller.NewChatbotController()
 
 	// 4. Gin Router Setup
 	router := gin.Default()
 
 	// Global Middleware
 	router.Use(middleware.CORSMiddleware(corsOrigins))
+	router.Use(middleware.TimezoneMiddleware())
 
 	// Health Check / Readiness Probe
 	router.GET("/", func(c *gin.Context) {
@@ -111,10 +107,16 @@ func main() {
 		})
 	})
 
+	// Readiness: reports unhealthy when the database is unreachable.
 	router.GET("/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{
-			"status": "healthy",
-		})
+		pingCtx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+		defer cancel()
+		if err := dbPool.Ping(pingCtx); err != nil {
+			log.Printf("health check: database ping failed: %v", err)
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "unhealthy", "database": "unreachable"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "healthy", "database": "ok"})
 	})
 
 	// 5. API v1 Routing
@@ -192,51 +194,6 @@ func main() {
 			tasksGroup.PATCH("/reorder/", taskCtrl.ReorderTasks)
 		}
 
-		// Goals (Protected)
-		goalsGroup := v1.Group("/goals", middleware.JWTAuthMiddleware(jwtMgr))
-		{
-			goalsGroup.GET("", goalCtrl.ListGoals)
-			goalsGroup.GET("/", goalCtrl.ListGoals)
-			goalsGroup.POST("", goalCtrl.CreateGoal)
-			goalsGroup.POST("/", goalCtrl.CreateGoal)
-			goalsGroup.GET("/:id", goalCtrl.GetGoal)
-			goalsGroup.GET("/:id/", goalCtrl.GetGoal)
-			goalsGroup.PATCH("/:id", goalCtrl.UpdateGoal)
-			goalsGroup.PATCH("/:id/", goalCtrl.UpdateGoal)
-			goalsGroup.PUT("/:id", goalCtrl.UpdateGoal)
-			goalsGroup.PUT("/:id/", goalCtrl.UpdateGoal)
-			goalsGroup.DELETE("/:id", goalCtrl.DeleteGoal)
-			goalsGroup.DELETE("/:id/", goalCtrl.DeleteGoal)
-		}
-
-		// Projects (Protected)
-		projectsGroup := v1.Group("/projects", middleware.JWTAuthMiddleware(jwtMgr))
-		{
-			projectsGroup.GET("", goalCtrl.ListProjects)
-			projectsGroup.GET("/", goalCtrl.ListProjects)
-			projectsGroup.POST("", goalCtrl.CreateProject)
-			projectsGroup.POST("/", goalCtrl.CreateProject)
-			projectsGroup.GET("/:id", goalCtrl.GetProject)
-			projectsGroup.GET("/:id/", goalCtrl.GetProject)
-			projectsGroup.PATCH("/:id", goalCtrl.UpdateProject)
-			projectsGroup.PATCH("/:id/", goalCtrl.UpdateProject)
-			projectsGroup.PUT("/:id", goalCtrl.UpdateProject)
-			projectsGroup.PUT("/:id/", goalCtrl.UpdateProject)
-			projectsGroup.DELETE("/:id", goalCtrl.DeleteProject)
-			projectsGroup.DELETE("/:id/", goalCtrl.DeleteProject)
-		}
-
-		// Subtasks (Protected)
-		subtasksGroup := v1.Group("/subtasks", middleware.JWTAuthMiddleware(jwtMgr))
-		{
-			subtasksGroup.POST("", goalCtrl.CreateSubtask)
-			subtasksGroup.POST("/", goalCtrl.CreateSubtask)
-			subtasksGroup.POST("/:id/toggle", goalCtrl.ToggleSubtask)
-			subtasksGroup.POST("/:id/toggle/", goalCtrl.ToggleSubtask)
-			subtasksGroup.DELETE("/:id", goalCtrl.DeleteSubtask)
-			subtasksGroup.DELETE("/:id/", goalCtrl.DeleteSubtask)
-		}
-
 		// Focus (Protected)
 		focusGroup := v1.Group("/focus", middleware.JWTAuthMiddleware(jwtMgr))
 		{
@@ -252,27 +209,6 @@ func main() {
 			focusGroup.GET("/stats/", focusCtrl.GetStats)
 		}
 
-		// Schedule (Protected)
-		scheduleGroup := v1.Group("/schedule", middleware.JWTAuthMiddleware(jwtMgr))
-		{
-			scheduleGroup.GET("/blocks", scheduleCtrl.ListBlocks)
-			scheduleGroup.GET("/blocks/", scheduleCtrl.ListBlocks)
-			scheduleGroup.POST("/blocks", scheduleCtrl.CreateBlock)
-			scheduleGroup.POST("/blocks/", scheduleCtrl.CreateBlock)
-			scheduleGroup.GET("/blocks/:id", scheduleCtrl.GetBlock)
-			scheduleGroup.GET("/blocks/:id/", scheduleCtrl.GetBlock)
-			scheduleGroup.PATCH("/blocks/:id", scheduleCtrl.UpdateBlock)
-			scheduleGroup.PATCH("/blocks/:id/", scheduleCtrl.UpdateBlock)
-			scheduleGroup.DELETE("/blocks/:id", scheduleCtrl.DeleteBlock)
-			scheduleGroup.DELETE("/blocks/:id/", scheduleCtrl.DeleteBlock)
-			scheduleGroup.PATCH("/blocks/reorder", scheduleCtrl.ReorderBlocks)
-			scheduleGroup.PATCH("/blocks/reorder/", scheduleCtrl.ReorderBlocks)
-			scheduleGroup.GET("/weekly", scheduleCtrl.GetWeekly)
-			scheduleGroup.GET("/weekly/", scheduleCtrl.GetWeekly)
-			scheduleGroup.GET("/risks", scheduleCtrl.GetRisks)
-			scheduleGroup.GET("/risks/", scheduleCtrl.GetRisks)
-		}
-
 		// Analytics (Protected)
 		analyticsGroup := v1.Group("/analytics", middleware.JWTAuthMiddleware(jwtMgr))
 		{
@@ -280,28 +216,8 @@ func main() {
 			analyticsGroup.GET("/overview/", analyticsCtrl.GetOverview)
 			analyticsGroup.GET("/trends", analyticsCtrl.GetTrends)
 			analyticsGroup.GET("/trends/", analyticsCtrl.GetTrends)
-			analyticsGroup.GET("/burndown", analyticsCtrl.GetBurndown)
-			analyticsGroup.GET("/burndown/", analyticsCtrl.GetBurndown)
-			analyticsGroup.GET("/time-allocation", analyticsCtrl.GetTimeAllocation)
-			analyticsGroup.GET("/time-allocation/", analyticsCtrl.GetTimeAllocation)
 		}
 
-		// Notifications (Protected)
-		notifGroup := v1.Group("/notifications", middleware.JWTAuthMiddleware(jwtMgr))
-		{
-			notifGroup.GET("", notifCtrl.ListNotifications)
-			notifGroup.GET("/", notifCtrl.ListNotifications)
-			notifGroup.PATCH("/:id/read", notifCtrl.MarkRead)
-			notifGroup.PATCH("/:id/read/", notifCtrl.MarkRead)
-			notifGroup.POST("/read-all", notifCtrl.MarkAllRead)
-			notifGroup.POST("/read-all/", notifCtrl.MarkAllRead)
-			notifGroup.DELETE("/:id", notifCtrl.DeleteNotification)
-			notifGroup.DELETE("/:id/", notifCtrl.DeleteNotification)
-		}
-
-		// Chatbot (public — no auth required so visitors can try it)
-		v1.POST("/chatbot", chatbotCtrl.Chat)
-		v1.POST("/chatbot/", chatbotCtrl.Chat)
 	}
 
 	// 6. Graceful Server Execution

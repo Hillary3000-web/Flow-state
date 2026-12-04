@@ -44,7 +44,6 @@ func (r *taskRepository) Create(ctx context.Context, t *domain.Task) error {
 
 	created, err := r.q.CreateTask(ctx, db.CreateTaskParams{
 		UserID:           t.UserID,
-		ProjectID:        t.ProjectID,
 		Title:            t.Title,
 		Description:      t.Description,
 		Priority:         priority,
@@ -72,28 +71,6 @@ func (r *taskRepository) GetByID(ctx context.Context, id uuid.UUID, userID uuid.
 	}
 	domTask := mapDBTaskToDomain(&t)
 
-	// Fetch subtasks
-	subtasks, err := r.q.ListSubtasksByTaskID(ctx, id)
-	if err == nil {
-		domTask.Subtasks = make([]*domain.Subtask, len(subtasks))
-		for i := range subtasks {
-			domTask.Subtasks[i] = mapDBSubtaskToDomain(&subtasks[i])
-			if subtasks[i].IsCompleted {
-				domTask.CompletedSubtasks++
-			}
-		}
-		domTask.SubtaskCount = len(subtasks)
-	}
-
-	// Fetch tags
-	tags, err := r.q.ListTagsByTaskID(ctx, id)
-	if err == nil {
-		domTask.Tags = make([]*domain.Tag, len(tags))
-		for i := range tags {
-			domTask.Tags[i] = mapDBTagToDomain(&tags[i])
-		}
-	}
-
 	return domTask, nil
 }
 
@@ -118,14 +95,13 @@ func (r *taskRepository) List(ctx context.Context, userID uuid.UUID, f domain.Ta
 		search = &f.Search
 	}
 	limit := int32(f.Limit)
-	if limit <= 0 {
-		limit = 100
+	if limit <= 0 || limit > domain.MaxTaskPageSize {
+		limit = domain.MaxTaskPageSize
 	}
 	offset := int32(f.Offset)
 
 	items, err := r.q.ListTasks(ctx, db.ListTasksParams{
 		UserID:      userID,
-		ProjectID:   f.ProjectID,
 		Status:      status,
 		Priority:    priority,
 		EnergyLevel: energy,
@@ -217,7 +193,6 @@ func (r *taskRepository) Update(ctx context.Context, t *domain.Task) error {
 	sortOrder := int32(t.SortOrder)
 
 	updated, err := r.q.UpdateTask(ctx, db.UpdateTaskParams{
-		ProjectID:        t.ProjectID,
 		Title:            &t.Title,
 		Description:      &t.Description,
 		Priority:         priority,
@@ -267,152 +242,27 @@ func (r *taskRepository) Delete(ctx context.Context, id uuid.UUID, userID uuid.U
 	return mapDBError(err)
 }
 
-// Subtask Repository
-
-type subtaskRepository struct {
-	q *db.Queries
-}
-
-// NewSubtaskRepository creates a SubtaskRepository backed by SQLC.
-func NewSubtaskRepository(q *db.Queries) domain.SubtaskRepository {
-	return &subtaskRepository{q: q}
-}
-
-func (r *subtaskRepository) Create(ctx context.Context, s *domain.Subtask) error {
-	created, err := r.q.CreateSubtask(ctx, db.CreateSubtaskParams{
-		TaskID:      s.TaskID,
-		Title:       s.Title,
-		IsCompleted: s.IsCompleted,
-		SortOrder:   int32(s.SortOrder),
-	})
-	if err != nil {
-		return mapDBError(err)
-	}
-	*s = *mapDBSubtaskToDomain(&created)
-	return nil
-}
-
-func (r *subtaskRepository) GetByID(ctx context.Context, id uuid.UUID) (*domain.Subtask, error) {
-	item, err := r.q.GetSubtaskByID(ctx, id)
+func (r *taskRepository) CompletedPerDay(ctx context.Context, userID uuid.UUID, since time.Time) (map[string]int, error) {
+	rows, err := r.q.GetDailyCompletedTaskCounts(ctx, db.GetDailyCompletedTaskCountsParams{UserID: userID, Since: since, Tz: domain.LocationFrom(ctx).String()})
 	if err != nil {
 		return nil, mapDBError(err)
 	}
-	return mapDBSubtaskToDomain(&item), nil
-}
-
-func (r *subtaskRepository) ListByTaskID(ctx context.Context, taskID uuid.UUID) ([]*domain.Subtask, error) {
-	items, err := r.q.ListSubtasksByTaskID(ctx, taskID)
-	if err != nil {
-		return nil, mapDBError(err)
-	}
-	result := make([]*domain.Subtask, len(items))
-	for i := range items {
-		result[i] = mapDBSubtaskToDomain(&items[i])
+	result := make(map[string]int, len(rows))
+	for _, row := range rows {
+		result[row.Day.Format("2006-01-02")] = int(row.Completed)
 	}
 	return result, nil
 }
 
-func (r *subtaskRepository) Update(ctx context.Context, s *domain.Subtask) error {
-	sortOrder := int32(s.SortOrder)
-	updated, err := r.q.UpdateSubtask(ctx, db.UpdateSubtaskParams{
-		Title:       &s.Title,
-		IsCompleted: &s.IsCompleted,
-		SortOrder:   &sortOrder,
-		ID:          s.ID,
-	})
+func (r *taskRepository) Counts(ctx context.Context, userID uuid.UUID, today time.Time) (domain.TaskCounts, error) {
+	row, err := r.q.GetTaskCounts(ctx, db.GetTaskCountsParams{UserID: userID, DueDate: &today})
 	if err != nil {
-		return mapDBError(err)
+		return domain.TaskCounts{}, mapDBError(err)
 	}
-	*s = *mapDBSubtaskToDomain(&updated)
-	return nil
-}
-
-func (r *subtaskRepository) ToggleComplete(ctx context.Context, id uuid.UUID) (*domain.Subtask, error) {
-	updated, err := r.q.ToggleSubtaskComplete(ctx, id)
-	if err != nil {
-		return nil, mapDBError(err)
-	}
-	return mapDBSubtaskToDomain(&updated), nil
-}
-
-func (r *subtaskRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	return mapDBError(r.q.DeleteSubtask(ctx, id))
-}
-
-// Tag Repository
-
-type tagRepository struct {
-	q *db.Queries
-}
-
-// NewTagRepository creates a TagRepository backed by SQLC.
-func NewTagRepository(q *db.Queries) domain.TagRepository {
-	return &tagRepository{q: q}
-}
-
-func (r *tagRepository) Create(ctx context.Context, t *domain.Tag) error {
-	color := t.Color
-	if color == "" {
-		color = "#8b5cf6"
-	}
-	created, err := r.q.CreateTag(ctx, db.CreateTagParams{
-		UserID: t.UserID,
-		Name:   t.Name,
-		Color:  color,
-	})
-	if err != nil {
-		return mapDBError(err)
-	}
-	*t = *mapDBTagToDomain(&created)
-	return nil
-}
-
-func (r *tagRepository) GetByID(ctx context.Context, id uuid.UUID, userID uuid.UUID) (*domain.Tag, error) {
-	item, err := r.q.GetTagByID(ctx, id, userID)
-	if err != nil {
-		return nil, mapDBError(err)
-	}
-	return mapDBTagToDomain(&item), nil
-}
-
-func (r *tagRepository) ListByUserID(ctx context.Context, userID uuid.UUID) ([]*domain.Tag, error) {
-	items, err := r.q.ListTagsByUserID(ctx, userID)
-	if err != nil {
-		return nil, mapDBError(err)
-	}
-	result := make([]*domain.Tag, len(items))
-	for i := range items {
-		result[i] = mapDBTagToDomain(&items[i])
-	}
-	return result, nil
-}
-
-func (r *tagRepository) Delete(ctx context.Context, id uuid.UUID, userID uuid.UUID) error {
-	return mapDBError(r.q.DeleteTag(ctx, id, userID))
-}
-
-func (r *tagRepository) AddTagToTask(ctx context.Context, taskID uuid.UUID, tagID uuid.UUID) error {
-	return mapDBError(r.q.AddTagToTask(ctx, db.AddTagToTaskParams{
-		TaskID: taskID,
-		TagID:  tagID,
-	}))
-}
-
-func (r *tagRepository) RemoveTagFromTask(ctx context.Context, taskID uuid.UUID, tagID uuid.UUID) error {
-	return mapDBError(r.q.RemoveTagFromTask(ctx, db.RemoveTagFromTaskParams{
-		TaskID: taskID,
-		TagID:  tagID,
-	}))
-}
-
-func (r *tagRepository) ListTagsByTaskID(ctx context.Context, taskID uuid.UUID) ([]*domain.Tag, error) {
-	items, err := r.q.ListTagsByTaskID(ctx, taskID)
-	if err != nil {
-		return nil, mapDBError(err)
-	}
-	result := make([]*domain.Tag, len(items))
-	for i := range items {
-		result[i] = mapDBTagToDomain(&items[i])
-	}
-	return result, nil
+	return domain.TaskCounts{
+		Total:      int(row.Total),
+		Completed:  int(row.Completed),
+		InProgress: int(row.InProgress),
+		Overdue:    int(row.Overdue),
+	}, nil
 }

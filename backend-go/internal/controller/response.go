@@ -34,7 +34,7 @@ func respondError(c *gin.Context, err error) {
 		statusCode = http.StatusBadRequest
 	case errors.Is(err, domain.ErrInvalidCredentials):
 		statusCode = http.StatusUnauthorized
-	case errors.Is(err, domain.ErrInvalidPassword):
+	case errors.Is(err, domain.ErrInvalidPassword), errors.Is(err, domain.ErrPasswordPolicy):
 		statusCode = http.StatusBadRequest
 	case errors.Is(err, domain.ErrUnauthorized):
 		statusCode = http.StatusUnauthorized

@@ -330,3 +330,34 @@ func (q *Queries) ListDailyCheckins(ctx context.Context, arg ListDailyCheckinsPa
 	}
 	return items, nil
 }
+
+const listCompletedHabitDates = `-- name: ListCompletedHabitDates :many
+SELECT task_id, streak_date FROM habit_streaks
+WHERE user_id = $1 AND completed_today = TRUE
+ORDER BY task_id, streak_date
+`
+
+type ListCompletedHabitDatesRow struct {
+	TaskID     uuid.UUID `json:"task_id"`
+	StreakDate time.Time `json:"streak_date"`
+}
+
+func (q *Queries) ListCompletedHabitDates(ctx context.Context, userID uuid.UUID) ([]ListCompletedHabitDatesRow, error) {
+	rows, err := q.db.Query(ctx, listCompletedHabitDates, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCompletedHabitDatesRow
+	for rows.Next() {
+		var i ListCompletedHabitDatesRow
+		if err := rows.Scan(&i.TaskID, &i.StreakDate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

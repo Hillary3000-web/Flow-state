@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"encoding/json"
+	"sort"
 	"time"
 
 	"github.com/flowstate/backend/internal/domain"
@@ -68,66 +69,38 @@ func (u *focusUsecase) ListSessions(ctx context.Context, userID uuid.UUID, limit
 }
 
 func (u *focusUsecase) GetStats(ctx context.Context, userID uuid.UUID) (*domain.FocusStats, error) {
-	now := time.Now().UTC()
-	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	weekStart := todayStart.AddDate(0, 0, -int(now.Weekday()))
+	today := domain.Today(ctx)
+	todayStart := domain.StartOfDay(ctx, today)
+	weekStart := domain.StartOfDay(ctx, today.AddDate(0, 0, -int(today.Weekday())))
 	epochStart := time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC)
 
-	todaySessions, todayMins, _ := u.focusRepo.GetStats(ctx, userID, todayStart)
-	weekSessions, weekMins, _ := u.focusRepo.GetStats(ctx, userID, weekStart)
-	allSessions, allMins, _ := u.focusRepo.GetStats(ctx, userID, epochStart)
-
-	dates, _ := u.focusRepo.GetCompletedDates(ctx, userID)
-	streak := calculateDateStreak(dates)
+	todaySessions, todayMins, err := u.focusRepo.GetStats(ctx, userID, todayStart)
+	if err != nil {
+		return nil, err
+	}
+	weekSessions, weekMins, err := u.focusRepo.GetStats(ctx, userID, weekStart)
+	if err != nil {
+		return nil, err
+	}
+	allSessions, allMins, err := u.focusRepo.GetStats(ctx, userID, epochStart)
+	if err != nil {
+		return nil, err
+	}
+	dates, err := u.focusRepo.GetCompletedDates(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	normalized := make([]time.Time, len(dates))
+	for i, d := range dates {
+		normalized[i] = domain.DateOf(d)
+	}
+	sort.Slice(normalized, func(i, j int) bool { return normalized[i].Before(normalized[j]) })
+	streak, _ := domain.ComputeStreaks(normalized, today)
 
 	return &domain.FocusStats{
-		Today: domain.FocusPeriodStats{
-			Sessions:     int(todaySessions),
-			TotalMinutes: int(todayMins),
-		},
-		ThisWeek: domain.FocusPeriodStats{
-			Sessions:     int(weekSessions),
-			TotalMinutes: int(weekMins),
-		},
-		AllTime: domain.FocusPeriodStats{
-			Sessions:     int(allSessions),
-			TotalMinutes: int(allMins),
-		},
+		Today:             domain.FocusPeriodStats{Sessions: int(todaySessions), TotalMinutes: int(todayMins)},
+		ThisWeek:          domain.FocusPeriodStats{Sessions: int(weekSessions), TotalMinutes: int(weekMins)},
+		AllTime:           domain.FocusPeriodStats{Sessions: int(allSessions), TotalMinutes: int(allMins)},
 		CurrentStreakDays: streak,
 	}, nil
-}
-
-func calculateDateStreak(dates []time.Time) int {
-	if len(dates) == 0 {
-		return 0
-	}
-	dateSet := make(map[string]bool)
-	for _, d := range dates {
-		dateSet[d.UTC().Format("2006-01-02")] = true
-	}
-	now := time.Now().UTC()
-	todayStr := now.Format("2006-01-02")
-	yesterdayStr := now.AddDate(0, 0, -1).Format("2006-01-02")
-
-	startDay := todayStr
-	if !dateSet[todayStr] {
-		if dateSet[yesterdayStr] {
-			startDay = yesterdayStr
-		} else {
-			return 0
-		}
-	}
-
-	curr, _ := time.Parse("2006-01-02", startDay)
-	streak := 0
-	for {
-		key := curr.Format("2006-01-02")
-		if dateSet[key] {
-			streak++
-			curr = curr.AddDate(0, 0, -1)
-		} else {
-			break
-		}
-	}
-	return streak
 }

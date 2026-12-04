@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -25,7 +27,6 @@ func NewHabitController(habitUsecase usecase.HabitUsecase) *HabitController {
 }
 
 type createHabitRequest struct {
-	ProjectID      *uuid.UUID          `json:"project_id"`
 	Title          string              `json:"title" binding:"required"`
 	Description    string              `json:"description"`
 	Priority       domain.TaskPriority `json:"priority"`
@@ -50,7 +51,6 @@ func (ctrl *HabitController) CreateHabit(c *gin.Context) {
 
 	habit, err := ctrl.habitUsecase.CreateHabit(c.Request.Context(), usecase.CreateHabitInput{
 		UserID:         userID,
-		ProjectID:      req.ProjectID,
 		Title:          req.Title,
 		Description:    req.Description,
 		Priority:       req.Priority,
@@ -103,11 +103,17 @@ func (ctrl *HabitController) CheckinHabit(c *gin.Context) {
 		return
 	}
 
-	checkinDate := time.Now().UTC()
+	// An empty body means "today"; the usecase resolves today in the caller's timezone.
+	var checkinDate time.Time
 	var req checkinHabitRequest
-	if err := c.ShouldBindJSON(&req); err == nil && req.Date != nil {
-		if parsed, parseErr := time.Parse("2006-01-02", *req.Date); parseErr == nil {
-			checkinDate = parsed
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		respondError(c, domain.ErrInvalidInput)
+		return
+	}
+	if req.Date != nil {
+		if checkinDate, err = parseDate(*req.Date); err != nil {
+			respondError(c, err)
+			return
 		}
 	}
 
@@ -193,10 +199,11 @@ func (ctrl *HabitController) CreateDailyCheckin(c *gin.Context) {
 		return
 	}
 
-	checkinDate := time.Now().UTC()
+	checkinDate := domain.Today(c.Request.Context())
 	if req.CheckinDate != nil {
-		if parsed, parseErr := time.Parse("2006-01-02", *req.CheckinDate); parseErr == nil {
-			checkinDate = parsed
+		if checkinDate, err = parseDate(*req.CheckinDate); err != nil {
+			respondError(c, err)
+			return
 		}
 	}
 
@@ -226,10 +233,11 @@ func (ctrl *HabitController) GetDailyCheckin(c *gin.Context) {
 		return
 	}
 
-	date := time.Now().UTC()
+	date := domain.Today(c.Request.Context())
 	if dateStr := c.Query("date"); dateStr != "" {
-		if parsed, parseErr := time.Parse("2006-01-02", dateStr); parseErr == nil {
-			date = parsed
+		if date, err = parseDate(dateStr); err != nil {
+			respondError(c, err)
+			return
 		}
 	}
 
@@ -279,8 +287,7 @@ func (ctrl *HabitController) DeleteHabit(c *gin.Context) {
 	idStr := c.Param("id")
 	taskID, err := uuid.Parse(idStr)
 	if err != nil {
-		// Mock habit id (e.g. hab-01, hab-02): acknowledge gracefully
-		respondSuccess(c, http.StatusOK, gin.H{"deleted": idStr})
+		respondError(c, domain.ErrInvalidInput)
 		return
 	}
 
@@ -291,4 +298,3 @@ func (ctrl *HabitController) DeleteHabit(c *gin.Context) {
 
 	respondSuccess(c, http.StatusOK, gin.H{"deleted": idStr})
 }
-

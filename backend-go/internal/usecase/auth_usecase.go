@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/flowstate/backend/internal/domain"
 	"github.com/google/uuid"
@@ -39,6 +40,9 @@ type AuthUsecase interface {
 	ChangePassword(ctx context.Context, userID uuid.UUID, oldPassword, newPassword string) error
 }
 
+// MaxFullNameLength matches the users.full_name column.
+const MaxFullNameLength = 255
+
 type authUsecase struct {
 	userRepo domain.UserRepository
 	jwtMgr   *JWTManager
@@ -56,11 +60,13 @@ func (u *authUsecase) Register(ctx context.Context, in RegisterInput) (*AuthResp
 	email := strings.TrimSpace(strings.ToLower(in.Email))
 	username := strings.TrimSpace(in.Username)
 
-	if email == "" || username == "" || in.Password == "" {
+	if email == "" || username == "" {
 		return nil, domain.ErrInvalidInput
 	}
+	if err := ValidateNewPassword(in.Password); err != nil {
+		return nil, err
+	}
 
-	// Hash password
 	hashedPassword, err := HashPassword(in.Password)
 	if err != nil {
 		return nil, domain.ErrInternal
@@ -72,7 +78,7 @@ func (u *authUsecase) Register(ctx context.Context, in RegisterInput) (*AuthResp
 		PasswordHash: hashedPassword,
 		FullName:     strings.TrimSpace(in.FullName),
 		Timezone:     "UTC",
-		Theme:        domain.ThemeDark,
+		Theme:        domain.ThemeLight,
 		Preferences:  []byte("{}"),
 	}
 
@@ -125,7 +131,7 @@ func (u *authUsecase) Login(ctx context.Context, in LoginInput) (*AuthResponse, 
 }
 
 func (u *authUsecase) RefreshToken(ctx context.Context, refreshToken string) (*TokenPair, error) {
-	claims, err := u.jwtMgr.ValidateToken(refreshToken)
+	claims, err := u.jwtMgr.ValidateRefreshToken(refreshToken)
 	if err != nil {
 		return nil, domain.ErrUnauthorized
 	}
@@ -160,11 +166,21 @@ func (u *authUsecase) UpdateProfile(ctx context.Context, userID uuid.UUID, fullN
 
 	if fullName != nil {
 		user.FullName = strings.TrimSpace(*fullName)
+		if len([]rune(user.FullName)) > MaxFullNameLength {
+			return nil, domain.ErrInvalidInput
+		}
 	}
 	if timezone != nil {
-		user.Timezone = strings.TrimSpace(*timezone)
+		tz := strings.TrimSpace(*timezone)
+		if _, err := time.LoadLocation(tz); err != nil || tz == "" || tz == "Local" {
+			return nil, domain.ErrInvalidInput
+		}
+		user.Timezone = tz
 	}
 	if theme != nil {
+		if !theme.Valid() {
+			return nil, domain.ErrInvalidInput
+		}
 		user.Theme = *theme
 	}
 	if len(preferences) > 0 {
@@ -179,8 +195,8 @@ func (u *authUsecase) UpdateProfile(ctx context.Context, userID uuid.UUID, fullN
 }
 
 func (u *authUsecase) ChangePassword(ctx context.Context, userID uuid.UUID, oldPassword, newPassword string) error {
-	if newPassword == "" {
-		return domain.ErrInvalidInput
+	if err := ValidateNewPassword(newPassword); err != nil {
+		return err
 	}
 
 	user, err := u.userRepo.GetByID(ctx, userID)

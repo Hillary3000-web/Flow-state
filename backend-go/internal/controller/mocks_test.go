@@ -133,4 +133,3 @@ func (m *MockHabitUsecase) DeleteHabit(ctx context.Context, userID uuid.UUID, ta
 	args := m.Called(ctx, userID, taskID)
 	return args.Error(0)
 }
-

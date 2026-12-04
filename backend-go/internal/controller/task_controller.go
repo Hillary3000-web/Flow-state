@@ -3,8 +3,6 @@ package controller
 import (
 	"net/http"
 	"strconv"
-	"strings"
-	"time"
 
 	"github.com/flowstate/backend/internal/controller/middleware"
 	"github.com/flowstate/backend/internal/domain"
@@ -26,30 +24,28 @@ func NewTaskController(taskUsecase usecase.TaskUsecase) *TaskController {
 }
 
 type createTaskRequest struct {
-	ProjectID        *uuid.UUID `json:"project_id"`
-	Title            string     `json:"title" binding:"required"`
-	Description      string     `json:"description"`
-	Priority         string     `json:"priority"`
-	EnergyLevel      string     `json:"energy_level"`
-	DueDate          *string    `json:"due_date"`
-	EstimatedMinutes *int       `json:"estimated_minutes"`
-	IsRecurring      bool       `json:"is_recurring"`
-	RecurrenceRule   string     `json:"recurrence_rule"`
+	Title            string  `json:"title" binding:"required"`
+	Description      string  `json:"description"`
+	Priority         string  `json:"priority"`
+	EnergyLevel      string  `json:"energy_level"`
+	DueDate          *string `json:"due_date"`
+	EstimatedMinutes *int    `json:"estimated_minutes"`
+	IsRecurring      bool    `json:"is_recurring"`
+	RecurrenceRule   string  `json:"recurrence_rule"`
 }
 
 type updateTaskRequest struct {
-	ProjectID        *uuid.UUID `json:"project_id"`
-	Title            *string    `json:"title"`
-	Description      *string    `json:"description"`
-	Priority         *string    `json:"priority"`
-	EnergyLevel      *string    `json:"energy_level"`
-	Status           *string    `json:"status"`
-	DueDate          *string    `json:"due_date"`
-	EstimatedMinutes *int       `json:"estimated_minutes"`
-	ActualMinutes    *int       `json:"actual_minutes"`
-	IsRecurring      *bool      `json:"is_recurring"`
-	RecurrenceRule   *string    `json:"recurrence_rule"`
-	SortOrder        *int       `json:"sort_order"`
+	Title            *string        `json:"title"`
+	Description      *string        `json:"description"`
+	Priority         *string        `json:"priority"`
+	EnergyLevel      *string        `json:"energy_level"`
+	Status           *string        `json:"status"`
+	DueDate          optionalString `json:"due_date"`
+	EstimatedMinutes *int           `json:"estimated_minutes"`
+	ActualMinutes    *int           `json:"actual_minutes"`
+	IsRecurring      *bool          `json:"is_recurring"`
+	RecurrenceRule   *string        `json:"recurrence_rule"`
+	SortOrder        *int           `json:"sort_order"`
 }
 
 type quickCaptureRequest struct {
@@ -88,11 +84,6 @@ func (ctrl *TaskController) ListTasks(c *gin.Context) {
 	if energy := c.Query("energy_level"); energy != "" {
 		e := domain.EnergyLevel(energy)
 		filter.EnergyLevel = &e
-	}
-	if pID := c.Query("project_id"); pID != "" {
-		if parsed, err := uuid.Parse(pID); err == nil {
-			filter.ProjectID = &parsed
-		}
 	}
 	if search := c.Query("search"); search != "" {
 		filter.Search = search
@@ -170,11 +161,14 @@ func (ctrl *TaskController) CreateTask(c *gin.Context) {
 		return
 	}
 
-	dueDate := parseOptionalTime(req.DueDate)
+	dueDate, err := parseOptionalTime(req.DueDate)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
 
 	task, err := ctrl.taskUsecase.CreateTask(c.Request.Context(), usecase.CreateTaskInput{
 		UserID:           userID,
-		ProjectID:        req.ProjectID,
 		Title:            req.Title,
 		Description:      req.Description,
 		Priority:         domain.TaskPriority(req.Priority),
@@ -216,7 +210,6 @@ func (ctrl *TaskController) UpdateTask(c *gin.Context) {
 	input := usecase.UpdateTaskInput{
 		ID:               taskID,
 		UserID:           userID,
-		ProjectID:        req.ProjectID,
 		Title:            req.Title,
 		Description:      req.Description,
 		EstimatedMinutes: req.EstimatedMinutes,
@@ -238,8 +231,14 @@ func (ctrl *TaskController) UpdateTask(c *gin.Context) {
 		s := domain.TaskStatus(*req.Status)
 		input.Status = &s
 	}
-	if req.DueDate != nil {
-		input.DueDate = parseOptionalTime(req.DueDate)
+	if req.DueDate.Set {
+		due, err := parseOptionalTime(req.DueDate.Value)
+		if err != nil {
+			respondError(c, err)
+			return
+		}
+		input.DueDate = due
+		input.ClearDueDate = due == nil
 	}
 
 	updated, err := ctrl.taskUsecase.UpdateTask(c.Request.Context(), input)
@@ -359,24 +358,4 @@ func (ctrl *TaskController) ReorderTasks(c *gin.Context) {
 	}
 
 	respondSuccess(c, http.StatusOK, gin.H{"status": "reordered"})
-}
-
-func parseOptionalTime(s *string) *time.Time {
-	if s == nil || strings.TrimSpace(*s) == "" {
-		return nil
-	}
-	val := strings.TrimSpace(*s)
-	formats := []string{
-		time.RFC3339,
-		"2006-01-02T15:04:05Z07:00",
-		"2006-01-02T15:04:05",
-		"2006-01-02T15:04",
-		"2006-01-02",
-	}
-	for _, layout := range formats {
-		if t, err := time.Parse(layout, val); err == nil {
-			return &t
-		}
-	}
-	return nil
 }

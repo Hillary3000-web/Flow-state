@@ -38,59 +38,32 @@ const (
 
 // Task is the core actionable work item.
 type Task struct {
-	ID                uuid.UUID    `json:"id"`
-	UserID            uuid.UUID    `json:"user_id"`
-	ProjectID         *uuid.UUID   `json:"project_id"`
-	Title             string       `json:"title"`
-	Description       string       `json:"description"`
-	Priority          TaskPriority `json:"priority"`
-	EnergyLevel       EnergyLevel  `json:"energy_level"`
-	Status            TaskStatus   `json:"status"`
-	DueDate           *time.Time   `json:"due_date"`
-	EstimatedMinutes  *int         `json:"estimated_minutes"`
-	ActualMinutes     *int         `json:"actual_minutes"`
-	IsRecurring       bool         `json:"is_recurring"`
-	RecurrenceRule    string       `json:"recurrence_rule"`
-	SortOrder         int          `json:"sort_order"`
-	CompletedAt       *time.Time   `json:"completed_at"`
-	CreatedAt         time.Time    `json:"created_at"`
-	UpdatedAt         time.Time    `json:"updated_at"`
+	ID               uuid.UUID    `json:"id"`
+	UserID           uuid.UUID    `json:"user_id"`
+	Title            string       `json:"title"`
+	Description      string       `json:"description"`
+	Priority         TaskPriority `json:"priority"`
+	EnergyLevel      EnergyLevel  `json:"energy_level"`
+	Status           TaskStatus   `json:"status"`
+	DueDate          *time.Time   `json:"due_date"`
+	EstimatedMinutes *int         `json:"estimated_minutes"`
+	ActualMinutes    *int         `json:"actual_minutes"`
+	IsRecurring      bool         `json:"is_recurring"`
+	RecurrenceRule   string       `json:"recurrence_rule"`
+	SortOrder        int          `json:"sort_order"`
+	CompletedAt      *time.Time   `json:"completed_at"`
+	CreatedAt        time.Time    `json:"created_at"`
+	UpdatedAt        time.Time    `json:"updated_at"`
 
 	// Enriched fields
-	Subtasks          []*Subtask   `json:"subtasks,omitempty"`
-	SubtaskCount      int          `json:"subtask_count,omitempty"`
-	CompletedSubtasks int          `json:"completed_subtasks,omitempty"`
-	Tags              []*Tag       `json:"tags,omitempty"`
-	CheckedToday      bool         `json:"checked_today"`
-	CurrentStreak     int          `json:"current_streak"`
-	LongestStreak     int          `json:"longest_streak"`
-	CompletedDays7D   []bool       `json:"completed_days_7d,omitempty"`
-}
-
-// Subtask represents a smaller step inside a task.
-type Subtask struct {
-	ID          uuid.UUID `json:"id"`
-	TaskID      uuid.UUID `json:"task_id"`
-	Title       string    `json:"title"`
-	IsCompleted bool      `json:"is_completed"`
-	SortOrder   int       `json:"sort_order"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-}
-
-// Tag represents a categorization label.
-type Tag struct {
-	ID        uuid.UUID `json:"id"`
-	UserID    uuid.UUID `json:"user_id"`
-	Name      string    `json:"name"`
-	Color     string    `json:"color"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	CheckedToday    bool   `json:"checked_today"`
+	CurrentStreak   int    `json:"current_streak"`
+	LongestStreak   int    `json:"longest_streak"`
+	CompletedDays7D []bool `json:"completed_days_7d,omitempty"`
 }
 
 // TaskFilter encapsulates query filters for listing tasks.
 type TaskFilter struct {
-	ProjectID   *uuid.UUID
 	Status      *TaskStatus
 	Priority    *TaskPriority
 	EnergyLevel *EnergyLevel
@@ -112,25 +85,19 @@ type TaskRepository interface {
 	MarkComplete(ctx context.Context, id uuid.UUID, userID uuid.UUID, completedAt time.Time) (*Task, error)
 	UpdateSortOrder(ctx context.Context, id uuid.UUID, userID uuid.UUID, sortOrder int) error
 	Delete(ctx context.Context, id uuid.UUID, userID uuid.UUID) error
+	// CompletedPerDay returns the number of tasks completed, keyed by date (YYYY-MM-DD) in the caller's timezone.
+	CompletedPerDay(ctx context.Context, userID uuid.UUID, since time.Time) (map[string]int, error)
+	// Counts summarises the user's one-off tasks; a task is overdue when it is open and due before today.
+	Counts(ctx context.Context, userID uuid.UUID, today time.Time) (TaskCounts, error)
 }
 
-// SubtaskRepository defines persistence contracts for Subtasks.
-type SubtaskRepository interface {
-	Create(ctx context.Context, subtask *Subtask) error
-	GetByID(ctx context.Context, id uuid.UUID) (*Subtask, error)
-	ListByTaskID(ctx context.Context, taskID uuid.UUID) ([]*Subtask, error)
-	Update(ctx context.Context, subtask *Subtask) error
-	ToggleComplete(ctx context.Context, id uuid.UUID) (*Subtask, error)
-	Delete(ctx context.Context, id uuid.UUID) error
+// TaskCounts summarises a user's one-off tasks (habits excluded).
+type TaskCounts struct {
+	Total      int
+	Completed  int
+	InProgress int
+	Overdue    int
 }
 
-// TagRepository defines persistence contracts for Tags.
-type TagRepository interface {
-	Create(ctx context.Context, tag *Tag) error
-	GetByID(ctx context.Context, id uuid.UUID, userID uuid.UUID) (*Tag, error)
-	ListByUserID(ctx context.Context, userID uuid.UUID) ([]*Tag, error)
-	Delete(ctx context.Context, id uuid.UUID, userID uuid.UUID) error
-	AddTagToTask(ctx context.Context, taskID uuid.UUID, tagID uuid.UUID) error
-	RemoveTagFromTask(ctx context.Context, taskID uuid.UUID, tagID uuid.UUID) error
-	ListTagsByTaskID(ctx context.Context, taskID uuid.UUID) ([]*Tag, error)
-}
+// MaxTaskPageSize is the most tasks a single list request returns; clients page with offset.
+const MaxTaskPageSize = 200

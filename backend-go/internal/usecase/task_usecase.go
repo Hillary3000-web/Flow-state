@@ -12,7 +12,6 @@ import (
 // CreateTaskInput encapsulates data needed to create a new task.
 type CreateTaskInput struct {
 	UserID           uuid.UUID           `json:"user_id"`
-	ProjectID        *uuid.UUID          `json:"project_id"`
 	Title            string              `json:"title"`
 	Description      string              `json:"description"`
 	Priority         domain.TaskPriority `json:"priority"`
@@ -27,13 +26,13 @@ type CreateTaskInput struct {
 type UpdateTaskInput struct {
 	ID               uuid.UUID            `json:"id"`
 	UserID           uuid.UUID            `json:"user_id"`
-	ProjectID        *uuid.UUID           `json:"project_id"`
 	Title            *string              `json:"title"`
 	Description      *string              `json:"description"`
 	Priority         *domain.TaskPriority `json:"priority"`
 	EnergyLevel      *domain.EnergyLevel  `json:"energy_level"`
 	Status           *domain.TaskStatus   `json:"status"`
 	DueDate          *time.Time           `json:"due_date"`
+	ClearDueDate     bool                 `json:"-"` // set when the client explicitly sends due_date: null
 	EstimatedMinutes *int                 `json:"estimated_minutes"`
 	ActualMinutes    *int                 `json:"actual_minutes"`
 	IsRecurring      *bool                `json:"is_recurring"`
@@ -88,7 +87,6 @@ func (u *taskUsecase) CreateTask(ctx context.Context, in CreateTaskInput) (*doma
 
 	task := &domain.Task{
 		UserID:           in.UserID,
-		ProjectID:        in.ProjectID,
 		Title:            title,
 		Description:      in.Description,
 		Priority:         priority,
@@ -134,12 +132,11 @@ func (u *taskUsecase) UpdateTask(ctx context.Context, in UpdateTaskInput) (*doma
 	}
 	if in.Status != nil {
 		task.Status = *in.Status
-		if *in.Status == domain.TaskStatusDone && task.CompletedAt == nil {
-			now := time.Now().UTC()
-			task.CompletedAt = &now
-		}
 	}
-	if in.DueDate != nil {
+	switch {
+	case in.ClearDueDate:
+		task.DueDate = nil
+	case in.DueDate != nil:
 		task.DueDate = in.DueDate
 	}
 	if in.EstimatedMinutes != nil {
@@ -157,11 +154,18 @@ func (u *taskUsecase) UpdateTask(ctx context.Context, in UpdateTaskInput) (*doma
 	if in.SortOrder != nil {
 		task.SortOrder = *in.SortOrder
 	}
-	if in.ProjectID != nil {
-		task.ProjectID = in.ProjectID
-	}
 	if in.CompletedAt != nil {
 		task.CompletedAt = in.CompletedAt
+	}
+	// completed_at tracks the status: set when a task becomes done, cleared when reopened.
+	if task.Status == domain.TaskStatusDone && task.CompletedAt == nil {
+		now := time.Now().UTC()
+		task.CompletedAt = &now
+	} else if task.Status != domain.TaskStatusDone {
+		task.CompletedAt = nil
+	}
+	if task.Title == "" {
+		return nil, domain.ErrInvalidInput
 	}
 
 	if err := u.taskRepo.Update(ctx, task); err != nil {

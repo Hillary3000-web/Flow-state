@@ -210,14 +210,19 @@ func (q *Queries) ListFocusSessionsByUserID(ctx context.Context, userID uuid.UUI
 }
 
 const getCompletedFocusSessionDates = `-- name: GetCompletedFocusSessionDates :many
-SELECT DISTINCT DATE(started_at) as session_date
+SELECT DISTINCT (started_at AT TIME ZONE $2::text)::date AS session_date
 FROM focus_sessions
 WHERE user_id = $1 AND is_completed = TRUE
 ORDER BY session_date DESC
 `
 
-func (q *Queries) GetCompletedFocusSessionDates(ctx context.Context, userID uuid.UUID) ([]time.Time, error) {
-	rows, err := q.db.Query(ctx, getCompletedFocusSessionDates, userID)
+type GetCompletedFocusSessionDatesParams struct {
+	UserID uuid.UUID `json:"user_id"`
+	Tz     string    `json:"tz"`
+}
+
+func (q *Queries) GetCompletedFocusSessionDates(ctx context.Context, arg GetCompletedFocusSessionDatesParams) ([]time.Time, error) {
+	rows, err := q.db.Query(ctx, getCompletedFocusSessionDates, arg.UserID, arg.Tz)
 	if err != nil {
 		return nil, err
 	}
@@ -256,4 +261,47 @@ func (q *Queries) GetFocusStatsSince(ctx context.Context, userID uuid.UUID, star
 	var i GetFocusStatsSinceRow
 	err := row.Scan(&i.SessionCount, &i.TotalDurationSeconds)
 	return i, err
+}
+
+const getDailyFocusSeconds = `-- name: GetDailyFocusSeconds :many
+SELECT
+    (started_at AT TIME ZONE $3::text)::date AS day,
+    COALESCE(SUM(duration_seconds), 0)::bigint AS total_seconds
+FROM focus_sessions
+WHERE user_id = $1
+  AND is_completed = TRUE
+  AND started_at >= $2
+GROUP BY day
+ORDER BY day;
+`
+
+type GetDailyFocusSecondsParams struct {
+	UserID uuid.UUID `json:"user_id"`
+	Since  time.Time `json:"since"`
+	Tz     string    `json:"tz"`
+}
+
+type GetDailyFocusSecondsRow struct {
+	Day          time.Time `json:"day"`
+	TotalSeconds int64     `json:"total_seconds"`
+}
+
+func (q *Queries) GetDailyFocusSeconds(ctx context.Context, arg GetDailyFocusSecondsParams) ([]GetDailyFocusSecondsRow, error) {
+	rows, err := q.db.Query(ctx, getDailyFocusSeconds, arg.UserID, arg.Since, arg.Tz)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetDailyFocusSecondsRow
+	for rows.Next() {
+		var i GetDailyFocusSecondsRow
+		if err := rows.Scan(&i.Day, &i.TotalSeconds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
