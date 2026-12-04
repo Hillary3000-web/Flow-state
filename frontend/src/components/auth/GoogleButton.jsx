@@ -19,7 +19,7 @@ function messageFor(err) {
 }
 
 /**
- * "Continue with Google" plus an "or" divider, shown above the email form.
+ * Google's own sign-in button, sized to its container.
  * Renders nothing when VITE_GOOGLE_CLIENT_ID isn't configured.
  */
 export default function GoogleButton({ mode = 'signin', onError }) {
@@ -56,29 +56,23 @@ export default function GoogleButton({ mode = 'signin', onError }) {
   };
 
   return (
-    <div className="mb-5">
-      <div ref={measure} className="flex min-h-10 justify-center">
-        {busy ? (
-          <span className="flex h-10 items-center gap-2 text-sm text-muted">
-            <Spinner className="h-4 w-4" /> Signing you in…
-          </span>
-        ) : (
-          <GoogleLogin
-            onSuccess={handleSuccess}
-            onError={() => onError?.('Google sign-in was cancelled or failed. Please try again.')}
-            text={mode === 'signup' ? 'signup_with' : 'continue_with'}
-            theme={dark ? 'filled_black' : 'outline'}
-            shape="rectangular"
-            size="large"
-            width={String(width)}
-          />
-        )}
-      </div>
-      <div className="mt-5 flex items-center gap-3 text-xs text-muted" aria-hidden="true">
-        <span className="h-px flex-1 bg-line" />
-        or
-        <span className="h-px flex-1 bg-line" />
-      </div>
+    <div ref={measure} className="flex h-10 justify-center">
+      {busy ? (
+        <span className="flex items-center gap-2 text-sm text-muted">
+          <Spinner className="h-4 w-4" /> Signing you in…
+        </span>
+      ) : (
+        <GoogleLogin
+          onSuccess={handleSuccess}
+          onError={() => onError?.('Google sign-in was cancelled or failed. Please try again.')}
+          text={mode === 'signup' ? 'signup_with' : 'signin_with'}
+          theme={dark ? 'filled_black' : 'outline'}
+          shape="pill"
+          size="large"
+          logo_alignment="center"
+          width={String(width)}
+        />
+      )}
     </div>
   );
 }

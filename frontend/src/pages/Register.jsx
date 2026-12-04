@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { errorMessage } from '../api';
-import GoogleButton from '../components/auth/GoogleButton';
+import AuthOptions from '../components/auth/AuthOptions';
 import AuthLayout, { FormError } from '../components/layout/AuthLayout';
 import useSlowNotice from '../hooks/useSlowNotice';
 import { Button, Field, Input } from '../components/ui';
@@ -67,25 +67,26 @@ export default function Register() {
       }
     >
       <FormError>{error}</FormError>
-      <GoogleButton mode="signup" onError={setError} />
-      <form onSubmit={submit} className="space-y-4">
-        {FIELDS.map(({ key, label, hint, ...input }) => (
-          <Field key={key} label={label} htmlFor={key} hint={hint}>
-            <Input
-              id={key}
-              value={form[key]}
-              onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-              {...input}
-            />
-          </Field>
-        ))}
-        <Button type="submit" loading={loading} className="w-full">
-          Create account
-        </Button>
-        {slow && (
-          <p className="text-center text-xs text-muted">The server is starting up. This can take up to a minute.</p>
-        )}
-      </form>
+      <AuthOptions mode="signup" onError={setError}>
+        <form onSubmit={submit} className="space-y-4">
+          {FIELDS.map(({ key, label, hint, ...input }) => (
+            <Field key={key} label={label} htmlFor={key} hint={hint}>
+              <Input
+                id={key}
+                value={form[key]}
+                onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                {...input}
+              />
+            </Field>
+          ))}
+          <Button type="submit" loading={loading} className="w-full">
+            Create account
+          </Button>
+          {slow && (
+            <p className="text-center text-xs text-muted">The server is starting up. This can take up to a minute.</p>
+          )}
+        </form>
+      </AuthOptions>
     </AuthLayout>
   );
 }

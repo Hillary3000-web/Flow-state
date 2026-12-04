@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { errorMessage } from '../api';
-import GoogleButton from '../components/auth/GoogleButton';
+import AuthOptions from '../components/auth/AuthOptions';
 import AuthLayout, { FormError } from '../components/layout/AuthLayout';
 import useSlowNotice from '../hooks/useSlowNotice';
 import { Button, Field, Input } from '../components/ui';
@@ -42,36 +42,36 @@ export default function Login() {
       }
     >
       <FormError>{error}</FormError>
-      <GoogleButton mode="signin" onError={setError} />
-      <form onSubmit={submit} className="space-y-4">
-        <Field label="Email" htmlFor="email">
-          <Input
-            id="email"
-            type="email"
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-            autoComplete="email"
-            autoFocus
-            required
-          />
-        </Field>
-        <Field label="Password" htmlFor="password">
-          <Input
-            id="password"
-            type="password"
-            value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
-            autoComplete="current-password"
-            required
-          />
-        </Field>
-        <Button type="submit" loading={loading} className="w-full">
-          Sign in
-        </Button>
-        {slow && (
-          <p className="text-center text-xs text-muted">The server is starting up. This can take up to a minute.</p>
-        )}
-      </form>
+      <AuthOptions mode="signin" onError={setError}>
+        <form onSubmit={submit} className="space-y-4">
+          <Field label="Email" htmlFor="email">
+            <Input
+              id="email"
+              type="email"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              autoComplete="email"
+              required
+            />
+          </Field>
+          <Field label="Password" htmlFor="password">
+            <Input
+              id="password"
+              type="password"
+              value={form.password}
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+              autoComplete="current-password"
+              required
+            />
+          </Field>
+          <Button type="submit" loading={loading} className="w-full">
+            Sign in
+          </Button>
+          {slow && (
+            <p className="text-center text-xs text-muted">The server is starting up. This can take up to a minute.</p>
+          )}
+        </form>
+      </AuthOptions>
     </AuthLayout>
   );
 }
