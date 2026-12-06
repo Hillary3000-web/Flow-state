@@ -69,8 +69,10 @@ export default function GoogleButton({ mode = 'signin', onError }) {
   // Google's button is shown as-is, never hidden or covered: once someone has signed in,
   // Chrome shows a one-click "Continue as …" button that ignores clicks unless it is
   // visible (clickjacking protection), so an invisible overlay stops working.
+  // color-scheme: light matches Google's iframe; in dark mode a mismatch makes the
+  // browser paint an opaque white box behind the button.
   return (
-    <div ref={measure} className="flex h-10 w-full justify-center">
+    <div ref={measure} className="flex h-10 w-full justify-center" style={{ colorScheme: 'light' }}>
       <GoogleLogin
         onSuccess={handleSuccess}
         onError={() => onError?.('Google sign-in was cancelled or failed. Please try again.')}
