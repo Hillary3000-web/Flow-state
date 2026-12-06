@@ -24,8 +24,12 @@
 | **Focus** | Timed focus sessions (15–60 min) with daily, weekly and streak totals. The timer survives page changes and reloads. |
 | **Analytics** | Tasks completed and minutes focused per day over 7, 30 or 90 days. |
 | **Guided tour** | A short spotlight tour on first sign-in that points at the real controls; replay it from Settings. |
+| **Installable** | A Progressive Web App: install it to your phone's home screen or your desktop, and it opens full screen like a native app. |
 
 Sign in with email or Google. Light and dark themes (or follow the system), and a layout that works on phones.
+
+**Install on your phone:** on Android, open the site in Chrome and tap **Install** (or ⋮ → *Install app*);
+on iPhone, open it in Safari and tap **Share → Add to Home Screen**.
 
 ## Screenshots
 
@@ -103,6 +107,9 @@ frontend/src/
   missed a migration; release mode refuses to start without a strong `JWT_SECRET`.
 - **Made for a free-tier host.** The UI tells people when the server is waking up instead of looking
   broken, and heavier pieces (charts, animations, the tour) load only when they're needed.
+- **Installable, and updates without interrupting.** A service worker caches the app itself (never API
+  data), so it opens instantly, even offline. A new version is applied the next time the app goes to
+  the background, so an update never reloads the page under someone's fingers.
 
 ## Running locally
 

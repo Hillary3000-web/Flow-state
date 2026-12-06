@@ -14,6 +14,7 @@ import useAuthStore from '../../stores/authStore';
 import useFocusStore from '../../stores/focusStore';
 import FocusTimerController from '../focus/FocusTimerController';
 import OnboardingTour from '../OnboardingTour';
+import { InstallBanner } from '../InstallApp';
 import useUIStore from '../../stores/uiStore';
 import { Button, Logo } from '../ui';
 
@@ -152,6 +153,7 @@ export default function AppLayout() {
         </header>
 
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-28 md:px-8 md:pt-10 md:pb-12">
+          <InstallBanner />
           <Outlet />
           <FocusTimerController />
           <OnboardingTour />
