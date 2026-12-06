@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import App from './App';
 import { GOOGLE_CLIENT_ID, googleEnabled } from './lib/google';
+import { setUpPWA } from './lib/pwa';
 import './index.css';
 
 // After a deploy, an already-open tab may ask for code files that no longer exist.
@@ -15,6 +16,8 @@ window.addEventListener('vite:preloadError', (event) => {
   window.location.reload();
 });
 window.addEventListener('load', () => setTimeout(() => sessionStorage.removeItem('flowstate:reloaded-for-update'), 10_000));
+
+setUpPWA();
 
 const app = googleEnabled ? (
   <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>

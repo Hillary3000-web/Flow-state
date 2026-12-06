@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { authAPI, errorMessage } from '../api';
 import { Button, Card, CardHeader, Field, Input, PageHeader, SegmentedControl } from '../components/ui';
+import { InstallCard } from '../components/InstallApp';
 import { browserTimeZone } from '../lib/timezone';
 import useAuthStore from '../stores/authStore';
 import useFocusStore from '../stores/focusStore';
@@ -146,6 +147,8 @@ export default function Settings() {
             </p>
           )}
         </Card>
+
+        <InstallCard />
 
         <Card className="flex items-center justify-between gap-4 p-5">
           <div>
