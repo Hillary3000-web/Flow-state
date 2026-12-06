@@ -1,0 +1,121 @@
+# Checks every pull request and every push to main: the Go API, the React app,
+# and the database migrations. Deployment stays with Vercel and Render.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to the same branch or pull request cancels the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API (Go)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend-go
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend-go/go.mod
+          cache-dependency-path: backend-go/go.sum
+
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"; echo "$unformatted"; exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -race ./...
+
+      - name: Build
+        run: go build -o api ./cmd/api
+
+  web:
+    name: Web app (React)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+  migrations:
+    name: Database migrations
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        # A throwaway database that only exists during this job, reachable only from
+        # the runner: no password needed (and none for secret scanners to flag).
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: flowstate
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres@localhost:5432/flowstate?sslmode=disable
+      GOOSE: go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir db/migrations postgres
+    defaults:
+      run:
+        working-directory: backend-go
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend-go/go.mod
+          cache-dependency-path: backend-go/go.sum
+
+      # Every migration must apply, roll back and apply again on an empty database.
+      - name: Apply all migrations
+        run: $GOOSE "$DATABASE_URL" up
+
+      - name: Roll all of them back
+        run: $GOOSE "$DATABASE_URL" reset
+
+      - name: Apply them again
+        run: $GOOSE "$DATABASE_URL" up
+
+      - name: Show the final version
+        run: $GOOSE "$DATABASE_URL" status

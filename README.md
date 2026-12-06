@@ -4,6 +4,7 @@
 
 **Tasks, daily habits and focus sessions in one calm, simple app.**
 
+[![CI](https://github.com/Hillary3000-web/Flow-state/actions/workflows/ci.yml/badge.svg)](https://github.com/Hillary3000-web/Flow-state/actions/workflows/ci.yml)
 [![Live demo](https://img.shields.io/badge/live_demo-flow--state--liart.vercel.app-15803d?style=flat-square)](https://flow-state-liart.vercel.app)
 ![Go](https://img.shields.io/badge/Go-1.27-00ADD8?style=flat-square&logo=go&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white)
@@ -103,6 +104,9 @@ frontend/src/
   existing account only when Google vouches for the email, and afterwards by its stable account ID.
 - **Works with Supabase's transaction pooler.** The API uses pgx's simple protocol, which the pooler
   requires, and sends JSON columns as text so Postgres accepts them.
+- **Continuous integration.** Every change is formatted, vetted, tested, built and audited in CI, and
+  the database migrations are applied, rolled back and re-applied against a real PostgreSQL, so a
+  broken migration is caught before it reaches production.
 - **Fails loudly when misconfigured.** `GET /health` reports an unreachable database or a schema that
   missed a migration; release mode refuses to start without a strong `JWT_SECRET`.
 - **Made for a free-tier host.** The UI tells people when the server is waking up instead of looking
@@ -163,6 +167,15 @@ Google's stable account ID. Accounts created with Google have no password.
 cd backend-go && go vet ./... && go test ./...
 cd frontend   && npm run lint && npm test && npm run build
 ```
+
+[GitHub Actions](.github/workflows/ci.yml) runs these on every pull request and every push to `main`,
+in three parallel jobs:
+
+| Job | What it checks |
+|---|---|
+| **API (Go)** | `gofmt`, `go vet`, tests with the race detector, build |
+| **Web app (React)** | lint, tests, production build, and `npm audit` of production dependencies |
+| **Database migrations** | against a real PostgreSQL: every migration applies, rolls back completely, and applies again |
 
 ### README screenshots
 
