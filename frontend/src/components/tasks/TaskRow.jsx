@@ -70,7 +70,8 @@ function TaskEditor({ task, onDone }) {
   );
 }
 
-export default function TaskRow({ task, editable = true }) {
+/** onComplete(id) is called as the task is ticked, so a list can keep showing it. */
+export default function TaskRow({ task, editable = true, onComplete }) {
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const toggle = useToggleTask();
@@ -82,10 +83,12 @@ export default function TaskRow({ task, editable = true }) {
   const overdue = isOverdue(task);
   const priority = priorityOf(task.priority);
 
-  const onToggle = () =>
+  const onToggle = () => {
+    if (!done) onComplete?.(task.id);
     toggle.mutate(task, {
       onError: (err) => toast.error(errorMessage(err, 'Could not update the task')),
     });
+  };
 
   const onDelete = () =>
     remove.mutate(task.id, {

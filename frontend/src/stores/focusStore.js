@@ -1,7 +1,9 @@
+import { createElement } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import toast from 'react-hot-toast';
 import { errorMessage, focusAPI } from '../api';
+import AnimatedEmoji from '../components/ui/AnimatedEmoji';
 import { keys } from '../api/queries';
 import { remainingSeconds } from '../lib/focusTimer';
 import { queryClient } from '../lib/queryClient';
@@ -68,7 +70,14 @@ const useFocusStore = create(
           queryClient.invalidateQueries({ queryKey: keys.focusStats });
           queryClient.invalidateQueries({ queryKey: ['analytics'] });
           if (quiet) return;
-          toast.success(completed ? `Session complete: ${state.minutes} minutes of focus` : 'Session saved');
+          if (completed) {
+            toast.success(`Session complete: ${state.minutes} minutes of focus`, {
+              icon: createElement(AnimatedEmoji, { name: 'party', size: 28 }),
+              duration: 5000,
+            });
+          } else {
+            toast.success('Session saved');
+          }
           if (completed && 'Notification' in window && Notification.permission === 'granted') {
             new Notification('Focus session complete', { body: `You focused for ${state.minutes} minutes.` });
           }

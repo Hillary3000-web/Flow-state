@@ -4,6 +4,7 @@ import { LuFlame, LuTrash2 } from 'react-icons/lu';
 import { errorMessage } from '../../api';
 import { useDeleteHabit, useToggleHabit } from '../../api/queries';
 import { Button, Checkbox } from '../ui';
+import AnimatedEmoji from '../ui/AnimatedEmoji';
 
 // Labels for the last 7 days, oldest first, ending today.
 function lastSevenDays() {
@@ -43,7 +44,12 @@ export default function HabitRow({ habit, showHistory = true, deletable = true }
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm text-fg">{habit.title}</p>
         <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted">
-          <LuFlame size={12} className={habit.current_streak > 0 ? 'text-brand-text' : ''} />
+          {habit.current_streak > 0 ? (
+            // Plays when the row appears and again each time the streak grows.
+            <AnimatedEmoji name="fire" size={14} playKey={habit.current_streak} />
+          ) : (
+            <LuFlame size={12} />
+          )}
           {habit.current_streak > 0
             ? `${habit.current_streak}-day streak`
             : 'No active streak'}

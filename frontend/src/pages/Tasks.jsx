@@ -4,6 +4,7 @@ import { LuInbox, LuPlus } from 'react-icons/lu';
 import { errorMessage } from '../api';
 import { useCreateTask, useTasks } from '../api/queries';
 import TaskRow from '../components/tasks/TaskRow';
+import useKeptTasks, { isOpenOrKept } from '../hooks/useKeptTasks';
 import { Button, Card, EmptyState, Input, PageHeader, SegmentedControl, Select, Skeleton } from '../components/ui';
 import { PRIORITIES } from '../lib/tasks';
 
@@ -16,9 +17,11 @@ const FILTERS = [
 const BLANK = { title: '', priority: 'P3', due_date: '' };
 
 // Open tasks: overdue and soonest-due first, then by priority, undated last.
-function sortTasks(tasks) {
+// Tasks ticked on screen (kept) sort as open, so they stay where they were.
+function sortTasks(tasks, kept) {
+  const finished = (t) => t.status === 'done' && !kept.has(t.id);
   return [...tasks].sort((a, b) => {
-    if (a.status === 'done' !== (b.status === 'done')) return a.status === 'done' ? 1 : -1;
+    if (finished(a) !== finished(b)) return finished(a) ? 1 : -1;
     if (a.due_date && b.due_date && a.due_date !== b.due_date) return a.due_date < b.due_date ? -1 : 1;
     if (!!a.due_date !== !!b.due_date) return a.due_date ? -1 : 1;
     return (a.priority || 'P3').localeCompare(b.priority || 'P3');
@@ -80,17 +83,23 @@ function NewTaskForm() {
 }
 
 export default function Tasks() {
-  const [filter, setFilter] = useState('open');
+  const [filter, setFilterState] = useState('open');
   const { data: tasks = [], isLoading, isError, refetch } = useTasks();
+  const { kept, keep, reset } = useKeptTasks();
+
+  const setFilter = (value) => {
+    reset(); // switching views is when ticked tasks move to Completed
+    setFilterState(value);
+  };
 
   const visible = useMemo(() => {
     const filtered = tasks.filter((t) => {
-      if (filter === 'open') return t.status !== 'done' && t.status !== 'cancelled';
+      if (filter === 'open') return isOpenOrKept(t, kept);
       if (filter === 'done') return t.status === 'done';
       return true;
     });
-    return sortTasks(filtered);
-  }, [tasks, filter]);
+    return sortTasks(filtered, kept);
+  }, [tasks, filter, kept]);
 
   const openCount = tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled').length;
 
@@ -130,7 +139,7 @@ export default function Tasks() {
         ) : (
           <div className="divide-y divide-line">
             {visible.map((task) => (
-              <TaskRow key={task.id} task={task} />
+              <TaskRow key={task.id} task={task} onComplete={keep} />
             ))}
           </div>
         )}
