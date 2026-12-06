@@ -1,0 +1,14 @@
+{
+  "name": "flowstate-readme-media",
+  "private": true,
+  "description": "Seeds a demo account and captures the README screenshots and GIF.",
+  "type": "module",
+  "scripts": {
+    "capture": "node capture.mjs"
+  },
+  "devDependencies": {
+    "gifenc": "^1.0.3",
+    "playwright": "^1.65.2",
+    "pngjs": "^7.0.0"
+  }
+}

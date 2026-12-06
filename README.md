@@ -1,18 +1,53 @@
+<div align="center">
+
 # FlowState
 
-Tasks, daily habits and focus sessions in one calm, simple app.
+**Tasks, daily habits and focus sessions in one calm, simple app.**
 
-**Live:** https://flow-state-liart.vercel.app
+[![Live demo](https://img.shields.io/badge/live_demo-flow--state--liart.vercel.app-15803d?style=flat-square)](https://flow-state-liart.vercel.app)
+![Go](https://img.shields.io/badge/Go-1.27-00ADD8?style=flat-square&logo=go&logoColor=white)
+![React](https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Supabase-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
+
+<img src="docs/images/demo.gif" alt="Adding a task with Ctrl K, completing a task, checking off a habit and opening analytics" width="860">
+
+</div>
+
+## Features
 
 | | |
 |---|---|
 | **Today** | What's overdue and due next, today's habits and focus time, all on one screen. |
-| **Tasks** | Add tasks with a priority and due date; press `Ctrl K` / `⌘K` anywhere to capture one. |
-| **Habits** | Check off daily habits, track streaks and see the last 7 days. |
-| **Focus** | Timed focus sessions (15–60 min) with daily, weekly and streak totals. |
+| **Tasks** | Add tasks with a priority and due date; press `Ctrl K` / `⌘K` anywhere to capture one. Ticked tasks stay on screen, so a mis-tap is easy to undo. |
+| **Habits** | Check off daily habits, track streaks 🔥 and see the last 7 days. |
+| **Focus** | Timed focus sessions (15–60 min) with daily, weekly and streak totals. The timer survives page changes and reloads. |
 | **Analytics** | Tasks completed and minutes focused per day over 7, 30 or 90 days. |
+| **Guided tour** | A short spotlight tour on first sign-in that points at the real controls; replay it from Settings. |
 
-Light and dark themes (or follow the system), and a layout that works on phones.
+Sign in with email or Google. Light and dark themes (or follow the system), and a layout that works on phones.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/today.png" alt="Today: tasks due, habits and focus time"><br><sub><b>Today</b>: everything due, at a glance</sub></td>
+    <td width="50%"><img src="docs/images/today-dark.png" alt="Today in dark mode"><br><sub><b>Dark mode</b>, saved to the account</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/habits.png" alt="Habits with streaks and the last 7 days"><br><sub><b>Habits</b>: streaks and the last 7 days</sub></td>
+    <td><img src="docs/images/analytics.png" alt="Analytics charts of tasks and focus time"><br><sub><b>Analytics</b>: progress over 7, 30 or 90 days</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/focus.png" alt="A focus session in progress"><br><sub><b>Focus</b>: a session in progress</sub></td>
+    <td><img src="docs/images/tour.png" alt="The guided tour highlighting the Add task button"><br><sub><b>Guided tour</b> for new users</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/images/mobile.png" alt="FlowState on a phone" width="280"><br>
+  <sub>On a phone</sub>
+</p>
 
 ## Architecture
 
@@ -30,7 +65,7 @@ React SPA (Vercel) ──HTTPS + JWT──► Go API (Render) ──► PostgreS
 ```
 backend-go/
 ├── cmd/api/main.go          # config, wiring, routes
-├── db/migrations/           # schema
+├── db/migrations/           # schema (goose)
 ├── db/queries/              # SQL; sqlc generates internal/repository/db
 └── internal/
     ├── domain/              # entities and repository interfaces
@@ -44,24 +79,41 @@ backend-go/
 ```
 frontend/src/
 ├── api/          # axios client, endpoint functions, React Query hooks
-├── components/   # ui/ primitives, layout/, tasks/, habits/
-├── lib/          # pure helpers
+├── components/   # ui/ primitives, layout/, tasks/, habits/, auth/
+├── hooks/        # shared React hooks
+├── lib/          # pure helpers (+ tests)
 ├── pages/        # one file per route
-└── stores/       # auth and UI state
+└── stores/       # auth, UI and focus-timer state
 ```
+
+## Engineering highlights
+
+- **Timezone-correct days.** The browser sends its IANA timezone with every request, and the API groups
+  completions and focus time by the user's own calendar (`AT TIME ZONE` in SQL), so "today", streaks
+  and daily charts match where the user is, not the server.
+- **Type-safe data layer.** SQL lives in `db/queries/` and [sqlc](https://sqlc.dev) generates the Go
+  code, behind repository interfaces that keep business logic testable with mocks.
+- **Token refresh without stampedes.** When several requests fail with an expired access token at once,
+  the client makes one shared refresh call and retries them all.
+- **Google sign-in done safely.** ID tokens are verified on the server. A Google account is linked to an
+  existing account only when Google vouches for the email, and afterwards by its stable account ID.
+- **Works with Supabase's transaction pooler.** The API uses pgx's simple protocol, which the pooler
+  requires, and sends JSON columns as text so Postgres accepts them.
+- **Fails loudly when misconfigured.** `GET /health` reports an unreachable database or a schema that
+  missed a migration; release mode refuses to start without a strong `JWT_SECRET`.
+- **Made for a free-tier host.** The UI tells people when the server is waking up instead of looking
+  broken, and heavier pieces (charts, animations, the tour) load only when they're needed.
 
 ## Running locally
 
-**Requirements:** Go 1.27+, Node 18+, PostgreSQL 15+.
+**Requirements:** Go 1.27+, Node 20.19+ (or 22.12+), PostgreSQL 15+.
 
 ### API
 
 ```bash
 cd backend-go
-# apply the migrations in order (or: goose -dir db/migrations postgres "$DATABASE_URL" up)
-psql "$DATABASE_URL" -f db/migrations/00001_initial_schema.sql
-psql "$DATABASE_URL" -f db/migrations/00002_drop_unused_tables_and_system_theme.sql
-psql "$DATABASE_URL" -f db/migrations/00003_google_sign_in.sql
+# create the schema (goose runs each migration's "Up" section)
+go run github.com/pressly/goose/v3/cmd/goose@latest -dir db/migrations postgres "$DATABASE_URL" up
 go run ./cmd/api            # http://localhost:8080 (or ./start-api.ps1 on Windows)
 ```
 
@@ -105,6 +157,12 @@ cd backend-go && go vet ./... && go test ./...
 cd frontend   && npm run lint && npm test && npm run build
 ```
 
+### README screenshots
+
+The screenshots and GIF above are generated, not hand-made: [`docs/readme-media`](docs/readme-media)
+seeds a demo account with 90 days of history in a local database and captures every image with
+Playwright. Re-run it after UI changes.
+
 ## API
 
 All routes are under `/api/v1` and return `{ "success": bool, "data": …, "error": "…" }`.
@@ -125,11 +183,13 @@ calendar; it defaults to UTC. `GET /health` returns 503 when the database is unr
 
 - **API → Render:** build `go build -o api ./cmd/api`, start `./api`. Set `GIN_MODE=release`, `JWT_SECRET`, `DATABASE_URL` (Supabase transaction pooler), `CORS_ALLOWED_ORIGINS` and `GOOGLE_CLIENT_ID`.
 - **Web → Vercel:** root `frontend/`, build `npm run build`, output `dist/`, env `VITE_API_URL` and `VITE_GOOGLE_CLIENT_ID`.
+- **Database migrations:** run the goose command above against the production `DATABASE_URL` before deploying an API that needs a new migration.
 
 ## Credits
 
 Animated emoji (🔥 🎉) from [Noto Emoji Animation](https://googlefonts.github.io/noto-emoji-animation/)
 by Google, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Guided tour built with [driver.js](https://driverjs.com).
 
 ---
 

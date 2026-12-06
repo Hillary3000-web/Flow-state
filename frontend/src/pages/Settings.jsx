@@ -149,6 +149,16 @@ export default function Settings() {
 
         <Card className="flex items-center justify-between gap-4 p-5">
           <div>
+            <p className="text-sm font-medium text-fg">Product tour</p>
+            <p className="text-[13px] text-muted">A 30-second walk through FlowState.</p>
+          </div>
+          <Button variant="secondary" onClick={() => import('../lib/tour').then(({ startTour }) => startTour())}>
+            Replay tour
+          </Button>
+        </Card>
+
+        <Card className="flex items-center justify-between gap-4 p-5">
+          <div>
             <p className="text-sm font-medium text-fg">Sign out</p>
             <p className="text-[13px] text-muted">Sign out of FlowState on this device.</p>
           </div>
