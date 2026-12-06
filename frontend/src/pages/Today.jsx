@@ -4,7 +4,7 @@ import { LuArrowRight, LuCircleCheck, LuRepeat, LuTimer } from 'react-icons/lu';
 import { useFocusStats, useHabits, useTasks } from '../api/queries';
 import HabitRow from '../components/habits/HabitRow';
 import TaskRow from '../components/tasks/TaskRow';
-import useKeptTasks, { isOpenOrKept } from '../hooks/useKeptTasks';
+import useKeptTasks, { listedAsOpen } from '../hooks/useKeptTasks';
 import { Card, CardHeader, EmptyState, LoadError, PageHeader, Skeleton, Stat } from '../components/ui';
 import { formatDue, isOverdue } from '../lib/tasks';
 import useAuthStore from '../stores/authStore';
@@ -21,7 +21,7 @@ function greeting() {
 /** Overdue first, then due today/tomorrow, then the highest-priority undated work.
  * Tasks ticked on this page (kept) stay in the list until you leave it. */
 function pickUpNext(tasks, kept) {
-  const open = tasks.filter((t) => isOpenOrKept(t, kept));
+  const open = tasks.filter((t) => listedAsOpen(t, kept));
   const rank = (t) => {
     // Ranked as if open, so a task ticked on this page doesn't jump.
     if (isOverdue({ ...t, status: 'todo' })) return 0;
@@ -90,7 +90,7 @@ export default function Today() {
           ) : (
             <div className="divide-y divide-line">
               {upNext.map((task) => (
-                <TaskRow key={task.id} task={task} onComplete={keep} />
+                <TaskRow key={task.id} task={task} onToggle={keep} />
               ))}
             </div>
           )}

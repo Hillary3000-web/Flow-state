@@ -70,8 +70,8 @@ function TaskEditor({ task, onDone }) {
   );
 }
 
-/** onComplete(id) is called as the task is ticked, so a list can keep showing it. */
-export default function TaskRow({ task, editable = true, onComplete }) {
+/** onToggle(task) is called as the checkbox changes, so a list can keep showing the task. */
+export default function TaskRow({ task, editable = true, onToggle: onToggled }) {
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const toggle = useToggleTask();
@@ -84,7 +84,7 @@ export default function TaskRow({ task, editable = true, onComplete }) {
   const priority = priorityOf(task.priority);
 
   const onToggle = () => {
-    if (!done) onComplete?.(task.id);
+    onToggled?.(task);
     toggle.mutate(task, {
       onError: (err) => toast.error(errorMessage(err, 'Could not update the task')),
     });
