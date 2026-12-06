@@ -13,6 +13,7 @@ import {
 import useAuthStore from '../../stores/authStore';
 import useFocusStore from '../../stores/focusStore';
 import FocusTimerController from '../focus/FocusTimerController';
+import OnboardingTour from '../OnboardingTour';
 import useUIStore from '../../stores/uiStore';
 import { Button, Logo } from '../ui';
 
@@ -26,10 +27,14 @@ const NAV = [
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
+// data-tour marks what the product tour points at (see lib/tour.js).
+const tourId = (to) => (to === '/settings' ? 'settings' : `nav-${to.slice(1)}`);
+
 function SidebarLink({ to, label, icon: Icon }) {
   return (
     <NavLink
       to={to}
+      data-tour={tourId(to)}
       className={({ isActive }) =>
         `flex h-9 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors ${
           isActive ? 'bg-hover text-fg' : 'text-muted hover:bg-hover hover:text-fg'
@@ -88,6 +93,7 @@ export default function AppLayout() {
         <div className="px-3 pb-2">
           <button
             onClick={openQuickCapture}
+            data-tour="add-task"
             className="flex h-9 w-full items-center gap-2 rounded-lg border border-line bg-canvas px-3 text-sm text-muted transition-colors hover:border-line-strong hover:text-fg"
           >
             <LuPlus size={16} />
@@ -131,11 +137,12 @@ export default function AppLayout() {
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-surface/95 px-4 backdrop-blur md:hidden">
           <Logo />
           <div className="flex items-center gap-1">
-            <Button size="icon" variant="ghost" onClick={openQuickCapture} aria-label="Add task">
+            <Button size="icon" variant="ghost" onClick={openQuickCapture} aria-label="Add task" data-tour="add-task">
               <LuPlus size={20} />
             </Button>
             <NavLink
               to="/settings"
+              data-tour="settings"
               aria-label="Settings"
               className="flex h-9 w-9 items-center justify-center rounded-lg text-fg-2 hover:bg-hover"
             >
@@ -147,6 +154,7 @@ export default function AppLayout() {
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-28 md:px-8 md:pt-10 md:pb-12">
           <Outlet />
           <FocusTimerController />
+          <OnboardingTour />
         </main>
       </div>
 
@@ -159,6 +167,7 @@ export default function AppLayout() {
           <NavLink
             key={to}
             to={to}
+            data-tour={tourId(to)}
             className={({ isActive }) =>
               `flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium ${
                 isActive ? 'text-brand-text' : 'text-muted'
