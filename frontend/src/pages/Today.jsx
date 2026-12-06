@@ -4,6 +4,7 @@ import { LuArrowRight, LuCircleCheck, LuRepeat, LuTimer } from 'react-icons/lu';
 import { useFocusStats, useHabits, useTasks } from '../api/queries';
 import HabitRow from '../components/habits/HabitRow';
 import TaskRow from '../components/tasks/TaskRow';
+import useKeptTasks, { listedAsOpen } from '../hooks/useKeptTasks';
 import { Card, CardHeader, EmptyState, LoadError, PageHeader, Skeleton, Stat } from '../components/ui';
 import { formatDue, isOverdue } from '../lib/tasks';
 import useAuthStore from '../stores/authStore';
@@ -17,11 +18,13 @@ function greeting() {
   return 'Good evening';
 }
 
-/** Overdue first, then due today/tomorrow, then the highest-priority undated work. */
-function pickUpNext(tasks) {
-  const open = tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled');
+/** Overdue first, then due today/tomorrow, then the highest-priority undated work.
+ * Tasks ticked on this page (kept) stay in the list until you leave it. */
+function pickUpNext(tasks, kept) {
+  const open = tasks.filter((t) => listedAsOpen(t, kept));
   const rank = (t) => {
-    if (isOverdue(t)) return 0;
+    // Ranked as if open, so a task ticked on this page doesn't jump.
+    if (isOverdue({ ...t, status: 'todo' })) return 0;
     const due = formatDue(t.due_date);
     if (due === 'Today') return 1;
     if (due === 'Tomorrow') return 2;
@@ -47,7 +50,8 @@ export default function Today() {
   const focus = useFocusStats();
 
   const allTasks = useMemo(() => tasks.data ?? [], [tasks.data]);
-  const upNext = useMemo(() => pickUpNext(allTasks), [allTasks]);
+  const { kept, keep } = useKeptTasks();
+  const upNext = useMemo(() => pickUpNext(allTasks, kept), [allTasks, kept]);
   const dueToday = allTasks.filter((t) => t.status !== 'done' && (isOverdue(t) || formatDue(t.due_date) === 'Today')).length;
   const habitList = habits.data ?? [];
   const habitsDone = habitList.filter((h) => h.checked_today).length;
@@ -86,7 +90,7 @@ export default function Today() {
           ) : (
             <div className="divide-y divide-line">
               {upNext.map((task) => (
-                <TaskRow key={task.id} task={task} />
+                <TaskRow key={task.id} task={task} onToggle={keep} />
               ))}
             </div>
           )}

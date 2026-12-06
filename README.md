@@ -126,6 +126,11 @@ calendar; it defaults to UTC. `GET /health` returns 503 when the database is unr
 - **API → Render:** build `go build -o api ./cmd/api`, start `./api`. Set `GIN_MODE=release`, `JWT_SECRET`, `DATABASE_URL` (Supabase transaction pooler), `CORS_ALLOWED_ORIGINS` and `GOOGLE_CLIENT_ID`.
 - **Web → Vercel:** root `frontend/`, build `npm run build`, output `dist/`, env `VITE_API_URL` and `VITE_GOOGLE_CLIENT_ID`.
 
+## Credits
+
+Animated emoji (🔥 🎉) from [Noto Emoji Animation](https://googlefonts.github.io/noto-emoji-animation/)
+by Google, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 ---
 
 Designed and built by Hillary Chukwuma Prince.
